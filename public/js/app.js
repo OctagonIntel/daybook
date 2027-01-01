@@ -1,5 +1,5 @@
 // The shell: calendar, year heat map, day panel, settings. Modules fill in the rest.
-import { h, ui, mount, requestRender, enabled, allModules, settings, set, today, addDays, addMonths, monthStart, monthEnd, weekStart, range, fmt, link, sync, waiting, signOut, exportData, toast } from './core.js';
+import { h, svg, ui, mount, requestRender, enabled, allModules, settings, set, today, addDays, addMonths, monthStart, monthEnd, weekStart, range, fmt, link, sync, waiting, signOut, exportData, toast } from './core.js';
 import { user, signIn } from './cloud.js';
 import { ratingOf, LEVELS } from './modules/rating.js';
 import './modules/plans.js';
@@ -126,10 +126,7 @@ const ICONS = {
 };
 function icon(id) {
   if (!ICONS[id]) return null;
-  const make = (tag, attrs) => { const el = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); return el; };
-  const svg = make('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' });
-  svg.append(make('path', { d: ICONS[id] }));
-  return svg;
+  return svg('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, svg('path', { d: ICONS[id] }));
 }
 
 function app() {
