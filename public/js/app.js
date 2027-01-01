@@ -5,7 +5,7 @@ import { ratingOf, LEVELS } from './modules/rating.js';
 import './modules/plans.js';
 import './modules/meals.js';
 import './modules/goals.js';
-import './modules/shopping.js';
+import './modules/food.js';
 import './modules/insights.js';
 // To add a module: create modules/yours.js, call register({...}) in it, and import it here.
 
@@ -121,7 +121,7 @@ const ICONS = {
   calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
   meals: 'M7 3v18M4 3v5a3 3 0 0 0 6 0V3M17 21V3c-3 1-4 5-4 9h4',
   goals: 'M6 21V4M6 4h12l-3 4 3 4H6',
-  shopping: 'M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2',
+  shopping: 'M3 11h18a9 9 0 0 1-5 8H8a9 9 0 0 1-5-8zM9 3v4M14 3v4',
   insights: 'M5 20v-7M12 20V5M19 20v-10',
 };
 function icon(id) {

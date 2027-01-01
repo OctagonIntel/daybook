@@ -6,19 +6,25 @@ const SLOTS = { day: 14, week: 12, month: 12, year: 5 };
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const short = d => fmt(d, { day: 'numeric', month: 'short' });
 
-// Two bars on one scale: when progress is longer than time, you're ahead.
-function race(goal, n, [from, to]) {
-  const now = today(), timed = goal.period !== 'day' && (goal.period !== 'once' || goal.due);
+// 'done', 'ended', 'behind' or 'ok'; null when the goal has no finish to race.
+export function standing(goal, n, [from, to]) {
+  const now = today(), timed = goal.period !== 'day' && (goal.period !== 'once' || !!goal.due);
   const start = from > goal.start || goal.start > to ? from : goal.start; // a goal set midweek is judged from that day
   const total = Math.max(1, daysBetween(start, to) + 1), gone = Math.min(total, Math.max(0, daysBetween(start, now)));
   const left = daysBetween(now, to), met = n >= goal.target;
-  const pace = met ? 'Done' : left < 0 ? 'Time’s up' : n < Math.floor((goal.target * gone) / total) ? 'Behind pace' : 'On pace';
+  return { timed, met, left, share: (gone + (left < 0 ? 0 : 0.5)) / total, state: met ? 'done' : !timed ? null : left < 0 ? 'ended' : n < Math.floor((goal.target * gone) / total) ? 'behind' : 'ok' };
+}
+const STATES = { done: 'Done', ended: 'Time’s up', behind: 'Behind pace', ok: 'On pace' };
+
+// Two bars on one scale: when progress is longer than time, you're ahead.
+function race(goal, n, [from, to]) {
+  const { timed, met, left, share, state } = standing(goal, n, [from, to]);
   const line = (label, kind, pct, value) => [h('span', { class: 'meta' }, label),
     h('div', { class: 'racebar ' + kind, 'aria-hidden': 'true' }, h('i', { vars: { pct: Math.min(100, pct) + '%' } })), h('span', { class: 'count' }, value)];
   return h('div', { class: 'race' + (met ? ' met' : '') },
     line('Progress', 'done', (n / goal.target) * 100, `${n} of ${goal.target}${met ? ' ✓' : ''}`),
-    timed && line('Time', 'time', ((gone + (left < 0 ? 0 : 0.5)) / total) * 100, left < 0 ? `Ended ${short(to)}` : left ? `${plural(left, 'day')} left` : 'Last day'),
-    timed && h('p', { class: 'pace' }, pace));
+    timed && line('Time', 'time', share * 100, left < 0 ? `Ended ${short(to)}` : left ? `${plural(left, 'day')} left` : 'Last day'),
+    timed && h('p', { class: 'pace' }, STATES[state]));
 }
 
 const numbers = (goal, head, rows) => {

@@ -185,6 +185,8 @@ export function toast(message, undo) {
 // ---------- modules ----------
 // A module may offer:
 //   signals  things it can count per day. Goals and Insights can use any of them.
+//   measures amounts per day (or null when unknown), for Insights to compare.
+//   insights things worth telling you: { text, weight } or { text, next: true, label, go | run }.
 //   actions  things other modules may ask it to do, through act('name', data).
 //   marks    what to show on a calendar day;  day: a section in the day panel;  view: its own page.
 const modules = [];
@@ -192,6 +194,7 @@ export const register = m => modules.push(m);
 export const allModules = () => modules;
 export const enabled = () => modules.filter(m => !(settings().off || {})[m.id]);
 export const signals = () => enabled().flatMap(m => m.signals || []);
+export const measures = () => enabled().flatMap(m => m.measures || []);
 export const can = name => enabled().some(m => m.actions?.[name]);
 export function act(name, data) {
   const m = enabled().find(x => x.actions?.[name]);
