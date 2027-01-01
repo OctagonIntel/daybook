@@ -28,6 +28,9 @@ export async function signOut() {
   if (s) await call('/auth/v1/logout?scope=local', { token: s.access, body: {} }).catch(() => {});
 }
 
+// Ends every other sign-in to this account. They find out within the hour, when their short pass runs out.
+export const signOutOthers = async () => call('/auth/v1/logout?scope=others', { token: await token(), body: {} });
+
 // Two tabs must not renew the same session at once, so take turns where the browser allows it.
 const inTurn = fn => (navigator.locks ? navigator.locks.request('daybook-auth', fn) : fn());
 async function token(rejected) {

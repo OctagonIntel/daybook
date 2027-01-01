@@ -275,6 +275,13 @@ register({
       set(id, { type: 'eat', date: meal.date, slot: meal.slot, meal: meal.id, name: meal.title, kcal: meal.kcal || null, items, unknown, uses: take(items, id), deleted: false });
     },
     // For each meal, in order: its kcal, and the ingredients you'd still need to buy.
+    // What each meal in the pool would still need, one at a time, once the meals before it have used up the kitchen.
+    'food.fit'({ before, pool }) {
+      const at = levels(), want = m => (m.ingredients || '').split('\n').filter(s => s.trim()).map(line => { const p = parse(line), food = foodNamed(p.name); return { line: line.trim(), food: food?.id, n: food && portions(p, food.portion) }; });
+      const use = (m, left) => want(m).filter(x => { if (!x.food || !(left(x.food) >= x.n)) return true; at.set(x.food, at.get(x.food) - x.n); return false; });
+      for (const m of before) use(m, f => at.get(f) || 0);
+      return pool.map(m => { const had = new Map(at), need = use(m, f => at.get(f) || 0).map(x => x.line); for (const [f, n] of had) at.set(f, n); return need; });
+    },
     'food.meals'(meals) {
       const at = levels();
       return meals.map(m => {

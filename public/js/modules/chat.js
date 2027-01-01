@@ -7,7 +7,9 @@ import { ratingOf, levelName, LEVELS } from './rating.js';
 import { pointsOn } from './training.js';
 import { studiedFor, aim } from './study.js';
 import { length } from './study-clock.js';
-import { topics, GAMES, MORE } from '../smalltalk.js';
+import { topics, GAMES, MORE, JOKES } from '../smalltalk.js';
+import { facts, known, hold, erase, say, taste, enjoy } from './memory.js';
+import { learn, recall, swap } from './memory-read.js';
 import { read, level, yes, no, skip, stop, clean, when, block, LINES } from '../talk.js';
 
 const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -32,7 +34,7 @@ function change(ops) {
   chat().undo = ops.map(({ id, patch }) => { const old = getAny(id); return { id, patch: old && !old.deleted ? Object.fromEntries(Object.keys(patch).map(k => [k, old[k] ?? (typeof patch[k] === 'boolean' ? false : '')])) : { deleted: true } }; });
   put(...ops.map(o => ({ id: o.id, patch: { deleted: false, ...o.patch } })));
 }
-const undo = () => { const u = chat().undo; if (!u) return bot('There’s nothing for me to undo. I’ve been very well behaved.'); chat().undo = null; put(...u); bot('Put back the way it was.'); };
+const undo = () => { const u = chat().undo; if (!u) return bot('There’s nothing for me to undo. I’ve been very well behaved.'); chat().undo = null; if (typeof u === 'function') { u(); return bot('Gone again. I never heard it.'); } put(...u); bot('Put back the way it was.'); };
 const UNDO = () => chip('Undo', undo);
 
 // ---------- changes ----------
@@ -83,19 +85,23 @@ const dayChips = pick => range(today(), addDays(today(), 6)).map(d => chip(d ===
 
 // ---------- talking for fun ----------
 const subjects = () => topics(can('goals.steps') ? journeys().filter(g => !g.done && g.area === 'move').map(g => g.title) : []);
-const topicChips = () => [...subjects().map(t => chip(t.name, () => topic(t.id))), chip('Rock, paper, scissors', () => game())];
+const topicChips = () => [mem() && MEET.some(q => q.open()) && chip('Get to know me', () => meet()), ...subjects().sort((a, b) => liking('topic:' + b.id) - liking('topic:' + a.id)).map(t => chip(t.name, () => topic(t.id))), chip('Rock, paper, scissors', () => game())];
 // Questions come round in turn and are remembered on this visit, so you don't get the same one twice in a row.
 function topic(id, before = '') {
   const c = chat(), t = subjects().find(x => x.id === id);
   if (!t) return bot('What do you fancy?', topicChips()); // its goal is finished or gone
   const i = c.used['topic' + id] ?? Math.floor(Math.random() * t.asks.length), a = t.asks[i % t.asks.length];
   c.used['topic' + id] = i + 1; c.topic = { id, a };
-  bot(`${before} ${a.q}`.trim(), [...a.picks.map(([l, r]) => chip(l, () => { me(l); told(r); })), chip('Something else', () => { c.topic = null; bot('What do you fancy?', topicChips()); })]);
+  bot(`${before} ${a.q}`.trim(), [...a.picks.map(([l, r]) => chip(l, () => { me(l); told(r); })), chip('Something else', () => { enjoy('topic:' + id, -1); c.topic = null; bot('What do you fancy?', topicChips()); })]);
 }
 function told(reply, text) {
   const c = chat(), { id, a } = c.topic || {};
   c.topic = null;
-  bot(`${reply} ${MORE[c.log.length % MORE.length]}`, [chip('Go on', () => topic(id)), chip('New topic', () => bot('What do you fancy?', topicChips())), text && a?.keep && chip('Keep it in today’s note', () => bot(note(text), [UNDO()]))], 'love');
+  const got = text && mem() ? learn(text, today()) : [];
+  if (got.length) { chat().undo = hold(got); reply += ' And I’ll remember that.'; }
+  if (id === 'ask') return bot(reply, [got.length > 0 && chip('Forget that', undo), chip('Let’s chat', () => bot('What do you fancy?', topicChips())), sayChip('What’s next?')], 'love');
+  // Something you say about yourself on the way is remembered, and he says so.
+  bot(`${reply} ${MORE[c.log.length % MORE.length]}`, [chip('Go on', () => { enjoy('topic:' + id, 1); topic(id); }), got.length > 0 && chip('Forget that', undo), chip('New topic', () => bot('What do you fancy?', topicChips())), text && a?.keep && chip('Keep it in today’s note', () => bot(note(text), [UNDO()]))], 'love');
 }
 function game(before = '') {
   bot(`${before} Rock, paper or scissors?`.trim(), Object.keys(GAMES).map(mine => chip(mine.replace(/^./, x => x.toUpperCase()), () => {
@@ -105,11 +111,74 @@ function game(before = '') {
   })));
 }
 
+// ---------- knowing you ----------
+const mem = () => can('memory.list'), liking = key => (mem() ? taste(key) : 0);
+const myName = () => (mem() && known('name')[0]?.value) || '';
+// The kinds you laughed at come up more often. None ever disappears completely.
+function joke(before = '') {
+  const c = chat(), all_ = { ...JOKES, silly: LINES.joke }, kinds = Object.keys(all_).filter(k => k !== c.notjoke), weigh = k => Math.max(0.3, 1 + liking('joke:' + k));
+  let at = Math.random() * kinds.reduce((t, k) => t + weigh(k), 0), kind = kinds.find(k => (at -= weigh(k)) < 0) || kinds[0];
+  const i = c.used['joke' + kind] ?? Math.floor(Math.random() * all_[kind].length);
+  c.used['joke' + kind] = i + 1; c.notjoke = '';
+  bot(`${before} ${all_[kind][i % all_[kind].length]}`.trim(), [chip('Ha! Another', () => { enjoy('joke:' + kind, 1); joke(); }), chip('Not my kind', () => { enjoy('joke:' + kind, -1); c.notjoke = kind; joke('Noted. How about this?'); })], 'party');
+}
+const KEPT = { name: f => `${f.value}. Good name. I’ll use it.`, birthday: () => 'I’ve written it down. I’ll practise the song.', person: f => `${f.value}. I’ll remember that.`, like: () => 'Good to know. I’ll remember.', dislike: () => 'Understood. I’ll remember.', avoid: (f, got) => `I’ll remember, and leave ${/^(vegetarian|vegan|pescatarian)$/.test(f.value) ? 'what doesn’t fit' : list((got || [f]).map(x => x.value))} out when I plan meals. I only know ingredient names though, so do check labels.`, fact: () => 'I’ll keep that safe.', word: f => `Got it. When you say “${f.who}”, I’ll do that.` };
+function keepFacts(got, text) {
+  chat().undo = hold(got);
+  bot(KEPT[got.at(-1).kind](got.at(-1), got), [chip('Forget that', undo), got[0].kind === 'fact' && chip('Today’s note too', () => bot(note(text), [UNDO()])), chip('What you know', () => answer('What do you know about me?'))], 'love');
+}
+const seeAll = () => chip('See it all', () => { ui.view = 'bao'; ui.baotab = 'memory'; requestRender(); scrollTo(0, 0); });
+const nothing = ['I don’t know that yet. Tell me, and I will.', [chip('Get to know me', () => meet())]];
+const RECALL = {
+  know: () => { const l = facts(); return l.length ? [`${l.slice(-6).map(f => say(f)).join('. ')}.${l.length > 6 ? ` And ${l.length - 6} more.` : ''}`, [seeAll()]] : ['Not much yet. Tell me things like “I love mangoes” or “my cat is called Miso”.', [chip('Get to know me', () => meet())]]; },
+  forgetall: () => { ui.forgetting = true; return ['I can do that. It’s on the page where you see it all, so you can look first.', [seeAll()]]; },
+  forget: ({ text }) => { const q = clean(text), l = facts().filter(f => clean(`${say(f)} ${f.value} ${f.who}`).includes(q)); if (!l.length) return [`I don’t have anything about “${cut(text, 40)}”.`, [seeAll()]]; if (l.length > 1) return ['Which one?', [...l.slice(0, 4).map(f => chip(cut(say(f), 44), () => { chat().undo = erase([f.id]); bot('Forgotten.', [chip('Undo', restore)]); })), seeAll()]]; const gone = say(l[0]); chat().undo = erase([l[0].id]); return [`Forgotten: ${gone}.`, [chip('Undo', restore)]]; },
+  meet: () => { setTimeout(() => meet(), 0); return null; },
+  name: () => (myName() ? [`You’re ${myName()}. I’d know you anywhere.`] : nothing),
+  birthday: () => { const f = known('birthday')[0]; if (!f) return nothing; const y = today().slice(0, 4), d = `${y}-${f.value}` < today() ? `${Number(y) + 1}-${f.value}` : `${y}-${f.value}`; return [d === today() ? 'Today! Happy birthday!' : `${say(f).replace(/^Your birthday: /, 'It’s ')}, ${away(d)}.`]; },
+  list: ({ kind }) => { const l = known(kind); return l.length ? [`${l.slice(0, 8).map(f => f.said).join('. ')}.`, [seeAll()]] : nothing; },
+  who: ({ text }) => { const l = known('person', text); return l.length ? [`${list(l.map(f => f.value))}.`] : nothing; },
+  person: ({ text }) => { const f = known('person').find(x => clean(x.value).split(' ').includes(clean(text))); return f ? [`${f.value} is your ${f.who}.`] : nothing; },
+};
+const restore = () => { const u = chat().undo; if (!u) return; chat().undo = null; u(); bot('It’s back. I remember again.'); };
+// Getting to know you: only asks what he doesn't know yet, and any of it can be skipped.
+const MEET = [
+  { open: () => !known('name').length, q: 'What shall I call you?', hear: t => { const got = learn(t, today()); return got.length ? got : /^[\p{L}][\p{L}' -]{0,28}$/u.test(t) && t.split(' ').length < 4 ? learn(`call me ${t}`, today()) : []; } },
+  { open: () => !known('like').length, q: 'What’s something you love? A food, a place, anything.', hear: t => { const got = learn(t, today()); return got.length ? got : [{ kind: 'like', value: t, said: `You like ${t.charAt(0).toLowerCase() + t.slice(1)}` }]; } },
+  { open: () => !known('avoid').length && !chat().eatsall, q: 'Is there anything you don’t eat? I’ll keep it out of your meal plans.', picks: [['I eat everything', () => { chat().eatsall = true; }], ['I’m vegetarian'], ['I’m vegan']], hear: t => { const got = learn(t, today()); return got.length ? got : learn(`I don't eat ${t.replace(/^no /i, '')}`, today()); } },
+  { open: () => !known('person').length, q: 'Who’s someone important to you? Like “my sister Mina”.', hear: t => { const got = learn(t, today()), turn = t.match(/^([\p{L}'-]+),? (?:is )?my ([\p{L} ]+)$/u), plain = t.match(/^my ([\p{L} ]+?),? ([\p{L}'-]+)$/u); return got.length ? got : turn ? learn(`my ${turn[2]} is called ${turn[1]}`, today()) : plain ? learn(`my ${plain[1]} is called ${plain[2]}`, today()) : []; } },
+  { open: () => !known('birthday').length, q: 'When’s your birthday? Day and month is plenty.', hear: t => { const got = learn(t, today()); return got.length ? got : learn(`my birthday is ${t}`, today()); } },
+];
+function meet(before = '', from = 0) {
+  const c = chat(), i = MEET.findIndex((q, n) => n >= from && q.open());
+  if (i < 0) { c.topic = null; return bot(`${before} That’s all I wanted to ask. You can tell me more any time, and it’s all on the About you page.`.trim(), [seeAll(), chip('New topic', () => bot('What do you fancy?', topicChips()))], 'love'); }
+  const q = MEET[i];
+  c.topic = { id: 'me', i, misses: 0 };
+  bot(`${before} ${q.q}`.trim(), [...(q.picks || []).map(([l, run]) => chip(l, () => { me(l); if (run) { run(); return meet('My favourite answer.', i + 1); } met(l); })), chip('Skip', () => meet('No problem.', i + 1)), chip('That’s enough', () => { c.topic = null; bot('Okay. It was nice getting to know you.', [seeAll()]); })]);
+}
+function met(text) {
+  const c = chat(), { i } = c.topic, got = MEET[i].hear(text.replace(/[.!]+$/, '').trim());
+  if (got.length) { c.undo = hold(got); return meet(KEPT[got.at(-1).kind](got.at(-1), got), i + 1); }
+  if (c.topic.misses++) return meet('I still don’t follow, so let’s leave that one.', i + 1);
+  bot('I didn’t catch that. Could you say it more simply?', [chip('Skip', () => meet('No problem.', i + 1))], 'wait');
+}
+// Brings up something you told him earlier, one thing at a time and in turn.
+function mention() {
+  const c = chat(), l = mem() ? facts().filter(f => ['person', 'like'].includes(f.kind) && !f.hush) : [];
+  if (!l.length) return null;
+  const i = c.used.mention ?? Math.floor(Math.random() * l.length), f = l[i % l.length];
+  c.used.mention = i + 1;
+  const hush = () => { set(f.id, { hush: true }); c.topic = null; bot('Of course. I won’t bring it up again.', [], 'love'); };
+  const a = f.kind === 'person' ? { q: `How’s ${f.value} doing?`, picks: [['Good', `I’m glad. Say hello to ${f.value} from me.`], ['Not so great', 'I’m sorry. I hope it gets easier. You can write about it here if you want to.']], any: [`Thanks for telling me. Say hello to ${f.value} from me.`] } : { q: `I was thinking about something you told me: ${f.said.charAt(0).toLowerCase() + f.said.slice(1)}. Any of that lately?`, picks: [['Yes!', 'Good. More of that, please.'], ['Not lately', 'Then you’re due some. Put it in the calendar before the week fills up.']], any: ['I like hearing about it.'] };
+  return { q: a.q, set: () => { c.topic = { id: 'ask', a }; }, chips: [...a.picks.map(([x, r]) => chip(x, () => { me(x); told(r); })), chip('Don’t ask about this', hush)] };
+}
+const hello = () => { const n = myName(), b = mem() && known('birthday')[0]?.value === today().slice(5); return b ? `Happy birthday${n ? `, ${n}` : ''}! I’ve been holding this in since midnight.` : `Hello${n ? `, ${n}` : ''}!`; };
+
 const ANSWERS = {
-  talk: () => ['I’d love that. Pick something, or just answer however you like.', topicChips()],
+  talk: () => { const x = mention(); if (x) { x.set(); return [`I’d love that. ${x.q}`, [...x.chips, chip('Something else', () => { chat().topic = null; bot('What do you fancy?', topicChips()); })]]; } return ['I’d love that. Pick something, or just answer however you like.', topicChips()]; },
   game: () => { setTimeout(() => game(), 0); return ['Oh, I’m ready.']; },
   cook: () => { const l = act('meals.home') || []; return [l.length ? (l[0].need.length ? `Closest is ${l[0].m.title}. You have ${l[0].have} of ${l[0].total} things, and need ${list(l[0].need.slice(0, 3))}.` : `${list(l.filter(x => !x.need.length).slice(0, 3).map(x => x.m.title))}. Everything for ${l.filter(x => !x.need.length).length > 1 ? 'those' : 'that'} is at home.`) : 'I can’t match a meal to your kitchen yet. Give a meal its ingredients, and tell Food what’s at home.', [go('Open Meals', 'meals')]]; },
-  help: () => ['I can look things up and change them. Try “what’s next”, “how’s my week”, “rate today good”, “remind me to call Sam on Tuesday at 3pm”, “move the CV step to March”, “finished enrolling”, “add milk to my shopping list”, “ran 30 minutes” or “start studying”. If I don’t understand, I’ll say so.', [sayChip('What’s next?'), chip('Weekly check-in', () => startCheckin())]],
+  help: () => [`I can look things up and change them. Try “what’s next”, “how’s my week”, “rate today good”, “remind me to call Sam on Tuesday at 3pm”, “move the CV step to March”, “finished enrolling”, “add milk to my shopping list”, “ran 30 minutes” or “start studying”.${mem() ? ' I remember things too: “I love mangoes”, or “when I say busy, I mean what’s on tomorrow”.' : ''} If I don’t understand, I’ll say so.`, [sayChip('What’s next?'), chip('Weekly check-in', () => startCheckin())]],
   day: ({ date = today() }) => { const plans = plansOn(date).filter(p => !isDone(p, date)), due = (act('goals.steps') || []).filter(s => s.date === date && !s.done && !s.loose), all = [...plans.map(p => (p.time ? `${p.time} ` : '') + p.title), ...due.map(s => s.title)]; return [all.length ? `${dayName(date).replace(/^./, c => c.toUpperCase())}: ${list(all.slice(0, 6))}${all.length > 6 ? ` and ${all.length - 6} more` : ''}.` : `Nothing planned ${date === today() ? 'for the rest of today' : 'for ' + dayName(date)}. Suspiciously peaceful.`, all.length ? [] : [sayChip('What’s next?')]]; },
   next: () => { const plans = plansOn(today()).filter(p => !isDone(p, today())), n = nextSteps()[0]; if (plans.length) return [`First today: ${plans[0].title}${plans[0].time ? ` at ${plans[0].time}` : ''}.${n ? ` After that, ${n.s.title} for ${n.g.title}.` : ''}`, [chip('Done it', () => bot(finish({ ...plans[0], kind: 'plan', date: today() }), [UNDO()], 'party'))]]; if (!n) return ['You have no open steps. Either you’re finished or we need a new goal.', [go('Open Goals', 'goals')]]; return [`${n.s.title}, for ${n.g.title}${n.s.date ? n.s.date < today() ? `. It was due ${away(n.s.date)}, so this is a good day for it` : `. It’s due ${n.s.loose ? 'by the end of ' + fmt(n.s.date, { month: 'long' }) : away(n.s.date)}` : ''}.`, [chip('Put it on a day', () => bot('Which day?', dayChips(d => bot(plan(n.s.title, d), [UNDO()])))), can('study.start') && n.g.area === 'education' && chip('Study now', () => act('study.start', { goal: n.g.id, step: n.s.id }))]]; },
   week: () => [feedback(), [chip('Do the check-in', () => startCheckin())]],
@@ -132,8 +201,23 @@ function lighten() {
 }
 
 // ---------- answering ----------
-function respond(raw) {
-  const r = read(raw, { now: today(), things: items(), levels: settings().words || [] });
+function respond(typed) {
+  const c = chat(), lost = c.lost, make = t => read(t, { now: today(), things: items(), levels: settings().words || [] });
+  let raw = typed, r = make(typed);
+  c.lost = '';
+  if (mem() && r.do !== 'crisis') {
+    raw = swap(typed, known('word'));
+    if (raw !== typed) { r = make(raw); if (r.do === 'crisis') return reply(r, raw); }
+    const back = recall(raw), got = back || (r.do === 'chat' && ['ill', 'panic', 'sad', 'angry'].includes(r.id)) || !['lost', 'chat', 'ask', 'note'].includes(r.do) ? [] : learn(raw, today());
+    if (back) { const said = RECALL[back.do](back); return said && bot(...said); }
+    if (got.length) return keepFacts(got, raw);
+  }
+  reply(r, raw);
+  if (r.do === 'lost') c.lost = raw.length <= 60 ? raw : '';
+  // You said it another way and that worked: offer to learn the first way.
+  else if (mem() && lost && r.do === 'ask' && !['help', 'talk', 'game'].includes(r.id)) { const last = c.log.findLast(m => m.who === 'bao'), word = { kind: 'word', who: clean(lost), value: raw, said: `“${lost}” means “${raw}”` }; last.chips.push(chip(`“${cut(lost, 24)}” means this`, () => { c.undo = hold([word]); bot(KEPT.word({ who: lost }), [chip('Forget that', undo)], 'love'); })); }
+}
+function reply(r, raw) {
   const choose = (x, others, run, say) => { if (x && !others?.some(o => o.score === x.score)) return bot(...run(x)); bot(say, [x, ...(others || [])].filter(Boolean).slice(0, 4).map(o => chip(cut(o.title, 44), () => bot(...run(o))))); };
   switch (r.do) {
     case 'crisis': return bot('I’m really glad you said it. I’m only a dumpling in an app, so please don’t stay alone with this one. If you could be in danger right now, call your local emergency number. Otherwise, call or message someone you trust, or find a free helpline for your country at findahelpline.com. Nothing in here matters more than you do.', [], 'wait');
@@ -154,7 +238,7 @@ function respond(raw) {
     case 'mode': change([{ id: 'settings', patch: { type: 'settings', mode: r.mode } }]); return bot(r.mode === 'dark' ? 'Lights off. I glow slightly, so I’ll be fine.' : 'Lights on!', [UNDO()]);
     case 'go': ui.view = { food: 'shopping', wardrobe: 'bao' }[r.to] || r.to; if (r.to === 'wardrobe') ui.baotab = 'wear'; return requestRender();
     case 'ask': return bot(...ANSWERS[r.id](r));
-    case 'chat': if (r.id === 'time') return bot(`It’s ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} on ${fmt(today(), { weekday: 'long', day: 'numeric', month: 'long' })}.`); return bot(line(r.id), FOLLOW[r.id]?.(raw) || [], MOODS[r.id]);
+    case 'chat': if (r.id === 'joke') return joke(); if (r.id === 'hello' && (myName() || facts().length) && mem()) { const x = mention(); x?.set(); return bot(`${hello()} ${x ? x.q : ''}`.trim(), x ? [...x.chips, sayChip('What’s next?')] : FOLLOW.hello()); } if (r.id === 'time') return bot(`It’s ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} on ${fmt(today(), { weekday: 'long', day: 'numeric', month: 'long' })}.`); return bot(line(r.id), FOLLOW[r.id]?.(raw) || [], MOODS[r.id]);
     default: return bot(line(r.ask ? 'lostq' : 'lost') + (r.near.length ? ' Did you mean one of these?' : ''), [...r.near.map(x => chip(`Done: ${cut(x.title, 36)}`, () => bot(finish(x), [UNDO()], 'party'))), !r.ask && r.text.length > 2 && chip('Make it a plan', () => bot(plan(r.text, today()), [UNDO()])), !r.ask && r.text.length > 2 && chip('Save as a note', () => bot(note(r.text), [UNDO()])), sayChip('Help')], 'wait');
   }
 }
@@ -232,7 +316,7 @@ function answer(text) {
   if (!t) return;
   me(t);
   // Mid-chat, anything that isn't a clear request is an answer to his question.
-  if (!f && chat().topic) { const r = read(t, { now: today(), things: items(), levels: settings().words || [] }); if (['lost', 'chat'].includes(r.do) && !['ill', 'panic', 'sad', 'angry', 'bye'].includes(r.id)) { const { a } = chat().topic, pick = a.picks.find(([l]) => clean(l) === clean(t)); return told(pick ? pick[1] : a.any[t.length % a.any.length], t); } chat().topic = null; }
+  if (!f && chat().topic) { const r = read(t, { now: today(), things: items(), levels: settings().words || [] }); if (['lost', 'chat'].includes(r.do) && !['ill', 'panic', 'sad', 'angry', 'bye'].includes(r.id)) { if (chat().topic.id === 'me') { if (skip(t) || (no(t) && t.length < 12)) return meet('No problem.', chat().topic.i + 1); if (stop(t)) { chat().topic = null; return bot('Okay. It was nice getting to know you.'); } return met(t); } const { a } = chat().topic, pick = a.picks.find(([l]) => clean(l) === clean(t)); return told(pick ? pick[1] : a.any[t.length % a.any.length], t); } chat().topic = null; }
   if (!f) return respond(t);
   // In the middle of a question: the answer first, then anything else you might have meant.
   if (/^undo\b/i.test(t)) { undo(); return bot(f.now.ask, f.now.chips); }
@@ -257,7 +341,9 @@ function quick() {
 
 function view() {
   const c = chat();
-  if (!c.log.length) c.log.push({ who: 'bao', text: get(thisWeek())?.finished ? 'Hello! What do you need?' : 'Hello! Want to do the weekly check-in, or just talk?', chips: [!get(thisWeek())?.finished && chip('Weekly check-in', () => startCheckin()), sayChip('What’s next?'), sayChip('How’s my week?'), sayChip('Let’s chat')].filter(Boolean), mood: 'happy' });
+  const x = !c.log.length && get(thisWeek())?.finished && mention();
+  if (x) { x.set(); c.log.push({ who: 'bao', text: `${hello()} ${x.q}`, chips: [...x.chips, sayChip('What’s next?')], mood: 'happy' }); }
+  if (!c.log.length) c.log.push({ who: 'bao', text: get(thisWeek())?.finished ? `${hello()} What do you need?` : `${hello()} Want to do the weekly check-in, or just talk?`, chips: [!get(thisWeek())?.finished && chip('Weekly check-in', () => startCheckin()), sayChip('What’s next?'), sayChip('How’s my week?'), sayChip('Let’s chat')].filter(Boolean), mood: 'happy' });
   const field = h('input', { k: 'chat', maxlength: 500, autocomplete: 'off', enterkeyhint: 'send', 'aria-label': `Message ${baoName()}`, placeholder: c.flow ? 'Answer, or say “skip”' : 'Ask, tell or boss me about' }), from = c.seen;
   c.seen = c.log.length;
   const latest = c.log.findLastIndex(m => m.who === 'bao');
@@ -269,7 +355,7 @@ function view() {
 
 register({
   id: 'chat', name: 'Chat and check-in', about: 'Ask for things in your own words, and look back once a week. No AI, nothing leaves the app.',
-  actions: { 'chat.view': view, 'chat.quick': quick, 'chat.checkin': () => { startCheckin(); return true; }, 'chat.checked': d => !!get('checkin:' + weekStart(d))?.finished },
+  actions: { 'chat.view': view, 'chat.quick': quick, 'chat.say': answer, 'chat.checkin': () => { startCheckin(); return true; }, 'chat.checked': d => !!get('checkin:' + weekStart(d))?.finished },
   insights() {
     const last = all('checkin').filter(c => c.finished).sort((a, b) => b.date.localeCompare(a.date)), same = last.length > 1 && last[0].kind && last[0].kind === last[1].kind && last[0].kind !== 'other';
     return [...(same ? [{ weight: 3, text: `“${last[0].block}” got in the way in your last two check-ins.` }] : []), ...(last[0]?.win ? [{ weight: 1, text: `From your last check-in, what went well: ${last[0].win}` }] : [])];

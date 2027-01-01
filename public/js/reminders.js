@@ -1,7 +1,7 @@
 // Reminders on this device: permission, the choices in Settings, and keeping the server's list of coming ones up to date.
 import { h, ui, settings, set, link, today, toast, act, can, requestRender } from './core.js';
 import { remind, user } from './cloud.js';
-import { KINDS, setup, schedule } from './remind-plan.js';
+import { KINDS, setup, schedule, discreet } from './remind-plan.js';
 import { plansOn, isDone } from './modules/plans.js';
 import { journeys } from './modules/journeys.js';
 import { ratingOf } from './modules/rating.js';
@@ -44,17 +44,20 @@ async function turnOn() {
 export async function turnOff() {
   if (!read()) return;
   mark('');
-  try { const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription(); if (sub) { await remind('device_off', { endpoint: sub.endpoint }); await sub.unsubscribe(); } } catch { /* offline: unsubscribing below the surface is enough */ }
+  try { const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription(); if (sub) { await remind('device_off', { endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); } } catch { /* this browser has no background part */ }
   requestRender();
 }
 
+document.addEventListener('signed-out', () => { turnOff(); });
+
 export function coming() {
   const goals = new Map(journeys().filter(g => !g.done).map(g => [g.id, g]));
-  return schedule({ today: today(), now: Date.now(), saved: settings().remind, what: {
+  const list = schedule({ today: today(), now: Date.now(), saved: settings().remind, what: {
     name: baoName(), plansOn: d => (can('plans.add') ? plansOn(d) : []), done: isDone,
     steps: (act('goals.steps') || []).filter(s => goals.has(s.goal)).map(s => ({ ...s, goalName: goals.get(s.goal).title })), muted: Object.fromEntries([...goals.values()].filter(g => g.quiet).map(g => [g.id, true])),
     rated: d => !!ratingOf(d), studied: d => !can('study.on') || act('study.on', d) > 0, trained: d => !can('training.days') || pointsOn(d) > 0, checked: d => !can('chat.view') || !!act('chat.checked', d),
   } });
+  return settings().discreet ? list.map(discreet) : list;
 }
 let sent = '', busy = false;
 export async function upload(force, extra = []) {
@@ -85,6 +88,7 @@ export function reminderSettings() {
       : onHere() ? h('div', { class: 'row' }, h('button', { onclick: async () => { try { await upload(true, [{ id: 'test', at: new Date(Date.now() + 3000).toISOString(), title: `${baoName()} says hello`, body: 'This is how I’ll look when I have news.', view: 'calendar' }]); toast('A test is on its way, within about a minute'); } catch (e) { toast(e.message); } } }, 'Send a test'), h('button', { onclick: turnOff }, 'Turn off on this device'))
         : h('div', { class: 'row' }, h('button', { class: 'primary', disabled: !!ui.reminding, onclick: turnOn }, ui.reminding ? 'Turning on…' : 'Turn on for this device'), h('span', { class: 'meta' }, 'Each phone or computer is switched on separately.')),
     ui.remindError && h('p', { class: 'error', role: 'alert' }, ui.remindError),
+    row('Hide details', !!settings().discreet, v => set('settings', { type: 'settings', discreet: v }), 'Notifications don’t name your plans or goals, so a locked screen gives nothing away', 'discreet'),
     h('h4', {}, 'What to remind you about'),
     KINDS.map(({ id }) => k[id]).filter(x => ({ study: can('study.on'), training: can('training.days'), checkin: can('chat.view') })[x.id] ?? true).map(x => h('div', { class: 'remind' }, row(x.name, x.on, v => save(x.id, { on: v }), x.about, x.id), x.on && h('div', { class: 'row' }, extra(x)))),
     can('study.on') && row('When I wander off while studying', wander, v => save('wander', { on: v }), 'A nudge as soon as you leave the clock', 'wander'),

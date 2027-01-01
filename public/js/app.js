@@ -18,6 +18,7 @@ import './modules/chat.js';
 import './modules/insights.js';
 import './modules/room.js';
 import './modules/memories.js';
+import './modules/search.js';
 import './pull.js';
 // To add a module: create modules/yours.js, call register({...}) in it, and import it here.
 
@@ -154,7 +155,7 @@ function signInPage() {
         requestRender();
       },
     }, h('label', {}, 'Email', email), h('label', {}, 'Password', password), h('button', { class: 'primary', disabled: !!ui.signing }, ui.signing ? 'Signing in…' : 'Sign in')),
-    ui.signError && h('p', { class: 'error', role: 'alert' }, ui.signError));
+    ui.signError && h('p', { class: 'error', role: 'alert' }, ui.signError), h('p', { class: 'meta' }, h('a', { href: 'privacy.html' }, 'Privacy')));
 }
 const setupPage = () => h('main', { class: 'signin' }, h('h1', {}, 'Almost ready'), h('p', {}, 'Daybook needs its database address. Follow the setup steps in README.md, then add the two values to public/js/config.js.'));
 
@@ -167,6 +168,7 @@ const ICONS = {
   training: 'M4 9v6M7 6v12M17 6v12M20 9v6M7 12h10',
   study: 'M4 5c4-1 6 0 8 2 2-2 4-3 8-2v13c-4-1-6 0-8 2-2-2-4-3-8-2zM12 7v13',
   bao: 'M12 7c2 0 9 2.500 9 8 0 4-4 5-9 5s-9-1-9-5c0-5.500 7-8 9-8zM10.300 7.200C9.800 5 10.800 4 12 4s2.200 1 1.700 3.200M9 13.500v.6M15 13.500v.6M10.700 16q.7.8 1.300 0 .7.8 1.300 0',
+  search: 'M10.500 4a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13zM15.300 15.300 20 20',
   more: 'M5 12h.1M12 12h.1M19 12h.1',
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
 };
@@ -193,23 +195,25 @@ function app() {
   if (here !== 'calendar') ui.told = false;
   const open = id => { ui.started = true; ui.view = id; ui.edit = null; ui.leaving = false; requestRender(); scrollTo(0, 0); };
   const tab = (id, name, extra = '') => h('button', { class: extra, 'aria-current': here === id ? 'page' : null, onclick: () => open(id) }, icon(id), h('span', {}, name));
-  const n = waiting(), rest = views.slice(3);
+  const n = waiting(), menu = views.filter(m => !m.corner), rest = menu.slice(3);
   const status = { online: n ? 'Saving…' : '', offline: n ? `Offline. ${n} ${n === 1 ? 'change' : 'changes'} saved here` : 'Offline', error: link.error }[link.state] ?? 'Connecting…';
   const more = () => h('div', { class: 'page' }, h('div', { class: 'bar' }, h('h2', {}, 'More')), h('div', { class: 'moregrid' }, rest.map(m => h('button', { onclick: () => open(m.id) }, icon(m.id), h('strong', {}, moduleName(m)), h('span', { class: 'meta' }, m.about))), h('button', { onclick: () => open('settings') }, icon('settings'), h('strong', {}, 'Settings'), h('span', { class: 'meta' }, 'Themes, menu, words and targets.'))));
   return h('div', { class: 'shell' },
-    h('header', { class: 'top' }, h('h1', {}, title), h('nav', { 'aria-label': 'Main' }, tab('calendar', 'Calendar'), views.map((m, i) => tab(m.id, moduleName(m), i > 2 ? 'wideonly' : '')), h('button', { class: 'phoneonly', 'aria-current': here === 'more' || here === 'settings' || rest.some(m => m.id === here) ? 'page' : null, onclick: () => open('more') }, icon('more'), h('span', {}, 'More'))),
-      h('div', { class: 'topend' }, h('span', { class: 'status ' + link.state, role: 'status' }, status), tab('settings', 'Settings', 'wideonly'))),
+    h('header', { class: 'top' }, h('h1', {}, title), h('nav', { 'aria-label': 'Main' }, tab('calendar', 'Calendar'), menu.map((m, i) => tab(m.id, moduleName(m), i > 2 ? 'wideonly' : '')), h('button', { class: 'phoneonly', 'aria-current': here === 'more' || here === 'settings' || rest.some(m => m.id === here) ? 'page' : null, onclick: () => open('more') }, icon('more'), h('span', {}, 'More'))),
+      h('div', { class: 'topend' }, h('span', { class: 'status ' + link.state, role: 'status' }, status), has('search') && h('button', { class: 'looking', 'aria-label': 'Search', title: 'Search', 'aria-current': here === 'search' ? 'page' : null, onclick: () => { ui.findopen = false; open('search'); } }, icon('search')), tab('settings', 'Settings', 'wideonly'))),
     h('main', {}, view ? view.view() : here === 'settings' ? settingsPage(leave) : here === 'more' ? more() : calendarPage()));
 }
 
-mount(document.getElementById('app'), app);
+// Another site must not be able to show Daybook inside its own page and trick you into tapping things.
+if (window.top === window.self) mount(document.getElementById('app'), app); else document.getElementById('app').textContent = 'Open Daybook in its own tab.';
 sync();
 // Roll over to the new day if the app was left open overnight.
 let day = today();
 setInterval(() => { if (today() !== day) { if (ui.date === day) pick(today()); day = today(); requestRender(); } }, 30000);
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  const only = globalThis.trustedTypes?.createPolicy('daybook', { createScriptURL: () => 'sw.js' }); // the one script address the page may make
+  navigator.serviceWorker.register(only ? only.createScriptURL('') : 'sw.js').catch(() => {});
   navigator.serviceWorker.addEventListener('message', e => { if (e.data?.view) show(e.data.view); });
 }
 // A tapped reminder says which page it's about.
