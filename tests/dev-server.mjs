@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { database } from './stand-in.mjs';
 
 const PUBLIC = fileURLToPath(new URL('../public/', import.meta.url));
-const PORT = 8421, USER = '00000000-0000-0000-0000-00000000000a';
+const PORT = Number(process.env.PORT) || 8421, USER = '00000000-0000-0000-0000-00000000000a';
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 const { as } = await database([USER]);
 let n = 0, access = '', refresh = '';

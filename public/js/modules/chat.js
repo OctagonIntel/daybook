@@ -92,7 +92,7 @@ const ANSWERS = {
   late: () => { const l = nextSteps().filter(x => x.s.date && x.s.date < today()); return [l.length ? `${list(l.slice(0, 3).map(x => `“${x.s.title}”`))} ${l.length === 1 ? 'is' : 'are'} past the date. No drama, we can move ${l.length === 1 ? 'it' : 'them'}.` : 'Nothing is overdue. I checked behind the sofa too.', l.length ? [chip('Sort it out', () => startCheckin('late'))] : []]; },
   goals: () => { const g = journeys().filter(x => !x.done); return [g.length ? g.slice(0, 6).map(x => { const s = status(x); return `${x.title}: ${s.steps.length ? `${s.done.length} of ${s.steps.length} steps, ` : ''}${s.word.toLowerCase()}`; }).join('\n') : 'No goals yet.', [go('Open Goals', 'goals')]]; },
 };
-const MOODS = { ill: 'wait', panic: 'wait', sad: 'wait', angry: 'wait', tired: 'nap', stuck: 'wait', joke: 'party', love: 'party', happy: 'party', bye: 'nap' };
+const MOODS = { thanks: 'love', ill: 'wait', panic: 'wait', sad: 'wait', angry: 'wait', tired: 'nap', stuck: 'wait', joke: 'party', love: 'love', happy: 'party', bye: 'nap' };
 const FOLLOW = {
   ill: () => lighten(), tired: () => lighten(), panic: () => [sayChip('What’s next?'), ...lighten()], stuck: () => [can('study.start') && chip('Ten minutes, go', () => act('study.start', { goal: nextSteps().find(x => x.g.area === 'education')?.g.id || '', minutes: 10 })), sayChip('What’s next?')],
   angry: t => [chip('Put it in today’s note', () => bot(note(t), [UNDO()]))], happy: t => [chip('Put it in today’s note', () => bot(note(t), [UNDO()])), chip('Rate today great', () => bot(rate(today(), 5), [UNDO()], 'party'))], sad: t => [chip('Write it in today’s note', () => bot(note(t), [UNDO()]))], rude: () => [sayChip('Help')], hello: () => [sayChip('What’s next?'), sayChip('How’s my week?'), chip('Weekly check-in', () => startCheckin())],
@@ -216,6 +216,14 @@ function answer(text) {
   bot('I didn’t catch that. Pick one of these, or say “skip”.', f.now.chips, 'wait');
 }
 
+// The one-line box on the calendar: same words, same answers, shown under it instead of in the chat.
+const tell = text => { if (chat().flow) return answer(text); me(text); respond(text); };
+function quick() {
+  const field = h('input', { k: 'tell', maxlength: 500, autocomplete: 'off', enterkeyhint: 'send', 'aria-label': `Tell ${baoName()}`, placeholder: 'Dentist Friday 3pm, or buy milk' }), last = ui.told && chat().log.findLast(m => m.who === 'bao');
+  return h('div', { class: 'tell' }, h('form', { onsubmit: e => { e.preventDefault(); const t = field.value.trim(); field.value = ''; settle(field); if (!t) return; ui.told = true; tell(t); } }, field, h('button', { class: 'primary', 'aria-label': 'Send' }, '↑')),
+    last && h('div', { class: 'told', role: 'status' }, h('p', {}, last.text), h('button', { class: 'quiet', 'aria-label': 'Close', onclick: () => { ui.told = false; requestRender(); } }, '×'), last.chips.length > 0 && h('div', { class: 'chips' }, last.chips.map((x, n) => h('button', { k: 'told' + n, onclick: () => x.run() }, x.label)))));
+}
+
 function view() {
   const c = chat();
   if (!c.log.length) c.log.push({ who: 'bao', text: get(thisWeek())?.finished ? 'Hello! What do you need?' : 'Hello! Want to do the weekly check-in, or just talk?', chips: [!get(thisWeek())?.finished && chip('Weekly check-in', () => startCheckin()), sayChip('What’s next?'), sayChip('How’s my week?'), sayChip('Tell me a joke')].filter(Boolean), mood: 'happy' });
@@ -230,7 +238,7 @@ function view() {
 
 register({
   id: 'chat', name: 'Chat and check-in', about: 'Ask for things in your own words, and look back once a week. No AI, nothing leaves the app.',
-  actions: { 'chat.view': view, 'chat.checkin': () => { startCheckin(); return true; }, 'chat.checked': d => !!get('checkin:' + weekStart(d))?.finished },
+  actions: { 'chat.view': view, 'chat.quick': quick, 'chat.checkin': () => { startCheckin(); return true; }, 'chat.checked': d => !!get('checkin:' + weekStart(d))?.finished },
   insights() {
     const last = all('checkin').filter(c => c.finished).sort((a, b) => b.date.localeCompare(a.date)), same = last.length > 1 && last[0].kind && last[0].kind === last[1].kind && last[0].kind !== 'other';
     return [...(same ? [{ weight: 3, text: `“${last[0].block}” got in the way in your last two check-ins.` }] : []), ...(last[0]?.win ? [{ weight: 1, text: `From your last check-in, what went well: ${last[0].win}` }] : [])];

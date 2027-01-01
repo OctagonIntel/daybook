@@ -20,8 +20,10 @@ async function makeKey() {
   const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']), { kty, crv, x, y, d } = await crypto.subtle.exportKey('jwk', pair.privateKey);
   return { public: url64(await crypto.subtle.exportKey('raw', pair.publicKey)), private: { kty, crv, x, y, d }, site: location.origin };
 }
+// Some browsers never get their background part running, and would leave you waiting for good.
+const ready = () => Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(new Error('This browser didn’t start its background part, which reminders need. Reload the page and try again, or use another browser.')), 15000))]);
 async function join() {
-  const reg = await navigator.serviceWorker.ready, key = (await remind('key', {})) || (await remind('key', { fresh: await makeKey() }));
+  const reg = await ready(), key = (await remind('key', {})) || (await remind('key', { fresh: await makeKey() }));
   let sub = await reg.pushManager.getSubscription();
   if (sub && url64(sub.options.applicationServerKey) !== key) { await sub.unsubscribe(); sub = null; }
   sub ||= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw(key) });
@@ -80,7 +82,7 @@ export function reminderSettings() {
   const wander = settings().remind?.wander?.on || false, goals = journeys().filter(g => !g.done), next = coming().slice(0, 3);
   return [
     !able() ? h('p', {}, ios ? 'On iPhone, first add Daybook to your home screen: Share, then Add to Home Screen. Open it from there and come back here.' : 'This browser can’t show notifications.')
-      : onHere() ? h('div', { class: 'row' }, h('button', { onclick: async () => { try { await upload(true, [{ id: 'test', at: new Date(Date.now() + 3000).toISOString(), title: `${baoName()} says hello`, body: 'Reminders work on this device.', view: 'calendar' }]); toast('A test is on its way, within about a minute'); } catch (e) { toast(e.message); } } }, 'Send a test'), h('button', { onclick: turnOff }, 'Turn off on this device'))
+      : onHere() ? h('div', { class: 'row' }, h('button', { onclick: async () => { try { await upload(true, [{ id: 'test', at: new Date(Date.now() + 3000).toISOString(), title: `${baoName()} says hello`, body: 'This is how I’ll look when I have news.', view: 'calendar' }]); toast('A test is on its way, within about a minute'); } catch (e) { toast(e.message); } } }, 'Send a test'), h('button', { onclick: turnOff }, 'Turn off on this device'))
         : h('div', { class: 'row' }, h('button', { class: 'primary', disabled: !!ui.reminding, onclick: turnOn }, ui.reminding ? 'Turning on…' : 'Turn on for this device'), h('span', { class: 'meta' }, 'Each phone or computer is switched on separately.')),
     ui.remindError && h('p', { class: 'error', role: 'alert' }, ui.remindError),
     h('h4', {}, 'What to remind you about'),

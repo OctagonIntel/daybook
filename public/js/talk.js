@@ -82,6 +82,13 @@ export const stop = t => /^(stop|cancel|quit|exit|enough|end|forget it|never ?mi
 const list = t => t.split(/,|;|\band\b|&|\+/).map(x => x.replace(/^(some|a|an|the|more)\s+/, '').trim()).filter(Boolean);
 const SPORTS = [[/\b(ran|run|running|jog|jogged|jogging)\b/, 'Run'], [/\b(gym|weights|lifted|lifting|workout|worked out|trained)\b/, 'Gym'], [/\b(walk|walked|walking)\b/, 'Walk'], [/\b(swam|swim|swimming)\b/, 'Swim'], [/\byoga\b/, 'Yoga'], [/\b(hike|hiked|hiking)\b/, 'Hike'], [/\b(cycle|cycled|cycling|biked|bike ride)\b/, 'Cycling'], [/\b(climb|climbed|climbing)\b/, 'Climbing']];
 const spell = t => t.charAt(0).toUpperCase() + t.slice(1);
+// "dentist on friday at 3pm" to a title, a date and a time.
+function plain(rest, now) {
+  const d = when(rest, now); if (d) rest = d.rest;
+  const c = clock(rest); if (c) rest = c.rest;
+  rest = rest.replace(/^(a |an |to )+/, '').replace(/\s+(on|at|by|for|to|in)$/, '').replace(/\s+(?:to|in|on) (?:my |the )?(?:calendar|plans?|diary)$/, '').trim();
+  return { title: rest.length > 1 ? rest : '', date: d ? d.date : now, time: c?.time || '', dated: !!d };
+}
 // What a sentence asks for: { do, ... }. things: { steps, plans, goals }, each [{ id, title, also }]. raw keeps your capitals for titles.
 export function read(raw, { now, things = {}, levels = [] }) {
   const t = clean(raw).replace(/^(hey |hi |ok |okay |please |can you |could you |would you |bao,? |so |um+ |and )+/, '').replace(/[!.]+$/, ''), open = [...(things.steps || []), ...(things.plans || [])];
@@ -106,16 +113,16 @@ export function read(raw, { now, things = {}, levels = [] }) {
   if (!ask && ((m = t.match(/^(?:i(?:'ve| have)? ?)?(?:just |already |finally )?(?:finished|done|did|completed|complete|tick off|tick|mark off|mark|check off|finish)(?: with)?\s+(.+?)(?: as done| off)?$/)) || (m = t.match(/^(.+?) (?:is|are|has been) (?:done|finished|complete|completed)$/)))) { const got = find(m[1], open); return { do: 'done', item: got[0], others: got.slice(1, 4), text: m[1] }; }
   if (!ask && /^i(?:'ve| have)? ?(just |already |finally )?\w+(ed|nt|ght|d)\b/.test(t)) { const got = find(t.replace(/^i(?:'ve| have)? ?/, ''), open, 0.66); if (got[0]) return { do: 'done', item: got[0], others: got.slice(1, 4), text: t, unsure: true }; }
   if ((m = t.match(/^(?:remind me(?: to| about)?|don't let me forget(?: to)?|plan|schedule|add|book|put|i need to|i have to|i must|i should|i've got to|i gotta)\s+(.+)/))) {
-    let rest = m[1];
-    const d = when(rest, now); if (d) rest = d.rest;
-    const c = clock(rest); if (c) rest = c.rest;
-    rest = rest.replace(/^(a |an |to )+/, '').replace(/\s+(on|at|by|for|to|in)$/, '').replace(/\s+(?:to|in|on) (?:my |the )?(?:calendar|plans?|diary)$/, '').trim();
-    if (rest.length > 1) return { do: 'plan', title: keep(rest), date: d ? d.date : now, time: c?.time || '', dated: !!d };
+    const p = plain(m[1], now);
+    if (p.title) return { do: 'plan', title: keep(p.title), date: p.date, time: p.time, dated: p.dated };
   }
   if (/\b(dark|light) (mode|theme)\b/.test(t)) return { do: 'mode', mode: /\bdark\b/.test(t) ? 'dark' : 'light' };
   if ((m = t.match(/^(?:go to|open|show me|take me to)\s+(?:the |my )?(calendar|goals|food|insights|meals|training|study|settings|wardrobe)\b/))) return { do: 'go', to: m[1] };
   for (const [id, re] of QUESTIONS) if (re.test(t)) return { do: 'ask', id, date: when(t, now)?.date, goal: find(t.replace(/\b(when|how|long|until|till|days|is|are|my|goal|exam|going|progress)\b/g, ''), things.goals || [])[0] };
+  const bare = !ask && !/^(i|i'm|im|i've|i'll|it|it's|that|this|today|yesterday|my|we|you|he|she|they)\b/.test(t) && plain(t, now), made = bare && bare.title && (bare.dated || bare.time) && { do: 'plan', title: keep(bare.title), date: bare.date, time: bare.time, dated: bare.dated };
+  if (made && made.time) return made;
   for (const [id, re] of CHAT) if (re.test(t)) return { do: 'chat', id };
+  if (made) return made;
   return { do: 'lost', text: raw.trim(), ask, near: find(t, open, 0.34).slice(0, 2) };
 }
 const QUESTIONS = [

@@ -1,5 +1,5 @@
 // The shell: calendar, year heat map, day panel, settings. Modules fill in the rest.
-import { h, svg, ui, mount, requestRender, enabled, moduleName, settings, today, addDays, addMonths, monthStart, monthEnd, weekStart, range, fmt, link, sync, waiting, signOut } from './core.js';
+import { h, svg, ui, mount, requestRender, enabled, moduleName, settings, today, addDays, addMonths, monthStart, monthEnd, weekStart, range, fmt, link, sync, waiting, signOut, set, get, act, can, toast } from './core.js';
 import { signIn } from './cloud.js';
 import { applyLooks } from './looks.js';
 import { settingsPage } from './settings-page.js';
@@ -77,11 +77,18 @@ function section(m) {
   if (m.open) return h('section', {}, h('h3', {}, title), body);
   return h('details', { class: 'fold', open: ui.open[key] ?? !!m.urgent?.(ui.date), ontoggle: e => { if ((ui.open[key] ?? !!m.urgent?.(ui.date)) !== e.target.open) ui.open[key] = e.target.open; } }, h('summary', {}, h('span', {}, title), h('span', { class: 'meta' }, m.brief?.(ui.date) || '')), h('div', { class: 'foldbody' }, body));
 }
+// Sliding a finger sideways over the calendar turns the page.
+let from = null;
+const swipe = move => ({
+  ontouchstart: e => { from = e.touches.length === 1 && e.target.closest('.month, .year') ? [e.touches[0].clientX, e.touches[0].clientY] : null; },
+  ontouchend: e => { if (!from) return; const t = e.changedTouches[0], x = t.clientX - from[0], y = t.clientY - from[1]; from = null; if (Math.abs(x) > 56 && Math.abs(x) > Math.abs(y) * 1.8) move(x < 0 ? 1 : -1); },
+});
 function calendarPage() {
   const year = ui.mode === 'year';
   const move = n => { ui.month = addMonths(ui.month, year ? n * 12 : n); requestRender(); };
   return h('div', { class: 'calendar' },
-    h('div', { class: 'board' },
+    h('div', { class: 'board', ...swipe(move) },
+      can('chat.view') && act('chat.quick'),
       h('div', { class: 'bar' },
         h('div', { class: 'stepmonth' },
           h('button', { class: 'quiet', 'aria-label': year ? 'Previous year' : 'Previous month', onclick: () => move(-1) }, '‹'),
@@ -90,11 +97,11 @@ function calendarPage() {
         h('div', { class: 'switch', role: 'group', 'aria-label': 'Calendar view' }, [['month', 'Month'], ['year', 'Year']].map(([m, l]) => h('button', { 'aria-pressed': String(ui.mode === m), onclick: () => { ui.mode = m; requestRender(); } }, l)))),
       year ? yearView() : monthView(),
       h('div', { class: 'legend' }, has('rating') && h('span', { 'aria-hidden': 'true' }, levelName(1), h('span', { class: 'scalebar' }, [1, 2, 3, 4, 5].map(n => h('i', { class: `heat${n}` }))), levelName(5)),
-        (ui.date !== today() || ui.month !== monthStart(today())) && h('button', { class: 'gotoday', onclick: () => pick(today()) }, 'Today')),
-      !year && comingUp()),
+        (ui.date !== today() || ui.month !== monthStart(today())) && h('button', { class: 'gotoday', onclick: () => pick(today()) }, 'Today'))),
     h('aside', { class: 'day', 'aria-label': 'Selected day' },
       h('header', {}, h('p', { class: 'meta' }, ui.date === today() ? 'Today' : fmt(ui.date, { year: 'numeric' })), h('h2', {}, fmt(ui.date, { weekday: 'long', day: 'numeric', month: 'long' }))),
-      enabled().filter(m => m.day).sort((a, b) => !!b.open - !!a.open).map(section)));
+      enabled().filter(m => m.day).sort((a, b) => !!b.open - !!a.open).map(section)),
+    !year && comingUp());
 }
 
 async function leave() { ui.leaving = false; ui.view = 'calendar'; ui.chat = null; await turnOff(); signOut(); }
@@ -128,7 +135,7 @@ const ICONS = {
   insights: 'M5 20v-7M12 20V5M19 20v-10',
   training: 'M4 9v6M7 6v12M17 6v12M20 9v6M7 12h10',
   study: 'M4 5c4-1 6 0 8 2 2-2 4-3 8-2v13c-4-1-6 0-8 2-2-2-4-3-8-2zM12 7v13',
-  bao: 'M12 4c1 2 8 3 8 10 0 4-4 6-8 6s-8-2-8-6c0-7 7-8 8-10zM9 13v.5M15 13v.5M10.500 16c1 1 2 1 3 0',
+  bao: 'M12 7c2 0 9 2.500 9 8 0 4-4 5-9 5s-9-1-9-5c0-5.500 7-8 9-8zM10.300 7.200C9.800 5 10.800 4 12 4s2.200 1 1.700 3.200M9 13.500v.6M15 13.500v.6M10.700 16q.7.8 1.300 0 .7.8 1.300 0',
   more: 'M5 12h.1M12 12h.1M19 12h.1',
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
 };
@@ -136,6 +143,9 @@ function icon(id) {
   if (!ICONS[id]) return null;
   return svg('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, svg('path', { d: ICONS[id] }));
 }
+
+let placed = false;
+addEventListener('popstate', e => { document.querySelector('dialog[open]')?.close(); ui.view = e.state?.view || 'calendar'; ui.edit = null; requestRender(); scrollTo(0, 0); });
 
 function app() {
   applyLooks();
@@ -146,6 +156,10 @@ function app() {
   if (!ui.started && link.state !== 'connecting') { ui.started = true; if (ui.view === 'calendar' && settings().start) ui.view = settings().start; }
   document.title = title;
   const view = views.find(m => m.id === ui.view), here = view?.id || (['settings', 'more'].includes(ui.view) ? ui.view : 'calendar');
+  // Each page gets a place in the browser's history, so the phone's Back button goes back a page instead of closing the app.
+  if (history.state?.view !== here) history[placed ? 'pushState' : 'replaceState']({ view: here }, '');
+  placed = ui.started;
+  if (here !== 'calendar') ui.told = false;
   const open = id => { ui.started = true; ui.view = id; ui.edit = null; ui.leaving = false; requestRender(); scrollTo(0, 0); };
   const tab = (id, name, extra = '') => h('button', { class: extra, 'aria-current': here === id ? 'page' : null, onclick: () => open(id) }, icon(id), h('span', {}, name));
   const n = waiting(), rest = views.slice(3);
@@ -169,9 +183,27 @@ if ('serviceWorker' in navigator) {
 }
 // A tapped reminder says which page it's about.
 function show(view) {
-  ui.started = true; ui.view = view; ui.edit = null;
+  ui.started = true; ui.view = view; ui.edit = null; doTapped();
   if (view === 'bao') ui.baotab = 'talk';
   if (view === 'calendar') pick(today()); else requestRender();
+}
+// A button on a notification, left here by sw.js. Waits until your things are loaded, and ignores old ones.
+async function doTapped(tries = 0) {
+  if (!('caches' in window)) return;
+  if (link.state !== 'online' && tries < 40) return void setTimeout(() => doTapped(tries + 1), 250);
+  if (['setup', 'locked'].includes(link.state)) return;
+  const box = await caches.open('daybook-app'), note = await box.match('tapped');
+  if (!note) return;
+  await box.delete('tapped');
+  const { act: what, tag, at } = await note.json(), [kind, ...rest] = tag.split(':'), date = rest.at(-1);
+  if (Date.now() - at > 6e5) return;
+  if (kind === 'plan' && what === 'done') {
+    const id = rest.slice(0, -1).join(':'), plan = get(id), done = `done:${id}:${date}`;
+    if (plan) { set(done, { type: 'done', on: true }); toast(`Ticked “${plan.title}”`, () => set(done, { on: false })); }
+  } else if (kind === 'step' && what === 'done') { const s = get(rest.join(':')); if (s && !s.done) act('goals.finish', rest.join(':')); }
+  else if (kind === 'rate') { const id = 'day:' + date, old = get(id)?.rating || 0; set(id, { type: 'day', date, rating: what === 'good' ? 4 : 1 }); pick(date); toast(`${fmt(date, { weekday: 'long' })} is ${levelName(what === 'good' ? 4 : 1).toLowerCase()}`, () => set(id, { rating: old })); }
+  else if (kind === 'study' && can('study.start')) act('study.start', { goal: '', minutes: 25 });
+  else if (kind === 'checkin' && can('chat.checkin')) act('chat.checkin');
 }
 const asked = new URLSearchParams(location.search).get('view');
 if (asked) { history.replaceState(null, '', location.pathname); show(asked); }
