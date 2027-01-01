@@ -44,7 +44,12 @@ const wide = (kind, [bg, scene, x]) => page(1024, 512, `<rect width="1024" heigh
 // The small mark in the status bar: one colour, shape only.
 const badge = page(96, 96, `<mask id="m"><rect x="-20" y="-20" width="140" height="140" fill="#fff"/>${[36, 64].map(x => `<ellipse cx="${x}" cy="57" rx="6.500" ry="8" fill="#000"/>`).join('')}<path d="M43 69q7 7 14 0" fill="none" stroke="#000" stroke-width="4.500" stroke-linecap="round"/></mask><g transform="translate(-4 -14) scale(1.04)"><g mask="url(#m)" fill="#fff"><path d="${BODY}"/><path d="${KNOT}" stroke="#fff" stroke-width="3"/></g></g>`);
 
-const APP = ['#ead2bd', { mood: 'happy' }], jobs = { 'icon-192': [icon(APP), 192, 192], 'icon-512': [icon(APP, 512), 512, 512], 'icon-maskable': [icon(APP, 512, 0.66), 512, 512], 'notes/badge': [badge, 96, 96] };
+// The app's own icon: Bao boiled down to one shape in two colours, so it stays clear at any size. cut is the colour of the lines.
+const mark = cut => `<path d="M40 29C36 19 43 12 51 12s13 7 9 17zM50 25C61 25 67 31 75 38 87 48 92 58 92 69 92 85 77 90 50 90S8 85 8 69C8 58 13 48 25 38 33 31 39 25 50 25z" fill="#fff6e6"/><path d="M50 34v10M39 35q-3 7-11 10M61 35q3 7 11 10" fill="none" stroke="${cut}" stroke-width="3.600" stroke-linecap="round"/><ellipse cx="36" cy="63" rx="5" ry="6.600" fill="${cut}"/><ellipse cx="64" cy="63" rx="5" ry="6.600" fill="${cut}"/><path d="M44 70q3 4 6 .5 3 3.500 6-.5" fill="none" stroke="${cut}" stroke-width="3.200" stroke-linecap="round" stroke-linejoin="round"/>`;
+const placed = (n, k, body) => `<g transform="scale(${n / 100}) translate(${50 - 50 * k} ${50 - 51 * k}) scale(${k})">${body}</g>`, RED = '#c65f41';
+const app = (n, k) => page(n, n, `<rect width="${n}" height="${n}" fill="${RED}"/>${placed(n, k, mark(RED))}`);
+const mono = page(512, 512, `<mask id="m"><rect width="512" height="512" fill="#000"/>${placed(512, 0.62, mark('#000').replace('#fff6e6', '#fff'))}</mask><rect width="512" height="512" fill="#fff" mask="url(#m)"/>`);
+const jobs = { 'icon-192': [app(192, 0.84), 192, 192], 'icon-512': [app(512, 0.84), 512, 512], 'icon-maskable': [app(512, 0.64), 512, 512], 'icon-mono': [mono, 512, 512], 'notes/badge': [badge, 96, 96] };
 for (const [k, v] of Object.entries(KINDS)) jobs['notes/' + k] = [icon(v), 192, 192];
 for (const [k, v] of Object.entries(WIDE)) jobs['notes/wide-' + k] = [wide(k, v), 1024, 512];
 

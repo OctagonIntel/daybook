@@ -15,8 +15,8 @@ It is a static site. Supabase handles sign-in and stores the data, and each devi
 
 ### Reminders (optional)
 
-1. In the **SQL Editor**, run all of [`supabase/reminders.sql`](supabase/reminders.sql). If you use your own project, change the project address near the end first.
-2. Under **Edge Functions**, deploy a function named `remind` with the contents of [`supabase/functions/remind/index.ts`](supabase/functions/remind/index.ts), and turn off **Verify JWT** for it. It holds no secrets, can't read the database, and only contacts the browsers' own push services.
+1. In the **SQL Editor**, run all of [`supabase/reminders.sql`](supabase/reminders.sql). If you use your own project, change the project address near the end first, and the address and public key at the top of the function in step 2.
+2. Under **Edge Functions**, deploy a function named `remind` with the contents of [`supabase/functions/remind/index.ts`](supabase/functions/remind/index.ts), and turn off **Verify JWT** for it. It only sends for a call carrying the database's one-time pass, holds no secrets, and only contacts the browsers' own push services.
 3. In the app, open **Settings > Reminders** on each device. An iPhone needs Daybook on the home screen first.
 
 The app works out the next 30 days of reminders and hands the finished list to the database, which checks it once a minute. Message text is encrypted so only your browser can read it on the way.
