@@ -18,6 +18,9 @@ export async function database(users) {
   const reminders = fs.readFileSync(new URL('../supabase/reminders.sql', import.meta.url), 'utf8').replace(/^create extension.*$/gm, '');
   await pg.exec(reminders);
   await pg.exec(reminders);
+  const sharing = fs.readFileSync(new URL('../supabase/sharing.sql', import.meta.url), 'utf8');
+  await pg.exec(sharing);
+  await pg.exec(sharing);
   const as = (role, uid, sql, params) => pg.transaction(async tx => {
     await tx.query(`select set_config('request.uid', $1, true)`, [uid || '']);
     await tx.exec(`set local role ${role}`);

@@ -21,6 +21,10 @@ It is a static site. Supabase handles sign-in and stores the data, and each devi
 
 The app works out the next 30 days of reminders and hands the finished list to the database, which checks it once a minute. Message text is encrypted so only your browser can read it on the way.
 
+### Sharing (optional)
+
+In the **SQL Editor**, run all of [`supabase/sharing.sql`](supabase/sharing.sql). Each person needs their own login, made by you as in step 2 above, so sign-ups stay closed. Two people connect with a code that works once within a day, and the person who made it confirms. After that, notes and lists are shared one by one. Shared things live in their own private area of the database, reached only through functions that check who is asking; nobody's own records are opened up (`tests/sharing.test.mjs`).
+
 ## Bao
 
 Bao is not an AI. [`public/js/talk.js`](public/js/talk.js) matches words to a fixed list of requests, questions and replies, and `modules/chat.js` looks things up and makes the changes. To teach him something, add a pattern and some lines there. What you type stays in the app.
@@ -39,7 +43,7 @@ The library (`modules/recipes.js`) holds meals with ingredients and steps, and `
 
 [`public/privacy.html`](public/privacy.html) says in plain words what is stored and who can see it. Everything is protected by sign-in and row-level security, but is not encrypted beyond that: whoever runs the Supabase project can read it.
 
-- Each account can only read and change its own rows, signed-out visitors get nothing, and nobody can delete rows through the app (`tests/database.test.mjs`).
+- Each account can only read and change its own rows, plus what someone chose to share with it, signed-out visitors get nothing, and nobody can delete rows through the app (`tests/database.test.mjs`).
 - The page only runs its own scripts, never builds HTML from text, and refuses to run inside another site.
 - Deleted things wait in **Settings > Data and account > Recently deleted** until you empty it.
 - Keep sign-ups closed in Supabase, and use two-step sign-in on your Supabase and GitHub accounts: whoever controls those controls the app.
@@ -69,7 +73,7 @@ To add one, create a file there, call `register({ id, name, about, signals, meas
 ```
 npm install
 npm test        # checks the database rules on a local Postgres, reminders, the study clock and what Bao understands
-npm run dev     # the app with a throwaway database at http://localhost:8421
+npm run dev     # the app with a throwaway database at http://localhost:8421 (test@example.com and friend@example.com, password test)
 ```
 
 ## Bao, icons and notification pictures
