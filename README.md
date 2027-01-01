@@ -33,6 +33,8 @@ He remembers clear statements about you ("I love mangoes", "my cat is called Mis
 
 The library (`modules/recipes.js`) holds meals with ingredients and steps, and `modules/starters.js` has simple ones to begin with. **Plan my week** (`modules/meal-plan.js`) fills empty slots by adding up what is at home, what you rate well and what you had recently.
 
+**Cycle** (periods, phases, symptoms, forecasts) is off for everyone until they switch it on in Settings > Features. The sums and their sources are in `public/js/cycle-math.js`. Forecasts are estimates, not birth control or medical advice.
+
 ## Privacy and security
 
 [`public/privacy.html`](public/privacy.html) says in plain words what is stored and who can see it. Everything is protected by sign-in and row-level security, but is not encrypted beyond that: whoever runs the Supabase project can read it.

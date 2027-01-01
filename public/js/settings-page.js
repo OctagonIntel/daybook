@@ -1,6 +1,6 @@
 // Settings: looks, menu, calendar, modules, privacy, data and account.
-import { h, ui, settings, set, allModules, enabled, moduleName, counting, waiting, exportData, today, toast, requestRender } from './core.js';
-import { THEMES, theme, paper, isDark } from './looks.js';
+import { h, ui, settings, set, allModules, enabled, isOn, moduleName, counting, waiting, exportData, today, toast, requestRender } from './core.js';
+import { THEMES, theme, safeOwn, paper, isDark } from './looks.js';
 import { heatOf } from './blend.js';
 import { reminderSettings } from './reminders.js';
 import { user, signOutOthers } from './cloud.js';
@@ -24,7 +24,7 @@ function looks() {
   const tint = h('input', { type: 'range', min: 0, max: 50, k: 'owntint', value: Math.round(own.tint * 1000), 'aria-label': 'Background strength', onchange: e => mine({ tint: Number(e.target.value) / 1000 }) });
   return [
     choice('Light or dark', 'mode', [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], 'auto'), h('p', { class: 'meta' }, 'Auto follows your device.'),
-    h('div', { class: 'themes' }, [...Object.entries(THEMES), ...(settings().own ? [['own', { ...THEMES.ember, ...settings().own, name: 'Your own', about: '' }]] : [])].map(([id, t]) => h('button', { 'aria-pressed': String(now === id), onclick: () => save({ theme: id }) }, preview(t), h('span', { class: 'themename' }, t.name), h('span', { class: 'meta' }, t.about || 'Mixed by you')))),
+    h('div', { class: 'themes' }, [...Object.entries(THEMES), ...(settings().own ? [['own', { ...THEMES.ember, ...safeOwn(settings().own, THEMES.ember), name: 'Your own', about: '' }]] : [])].map(([id, t]) => h('button', { 'aria-pressed': String(now === id), onclick: () => save({ theme: id }) }, preview(t), h('span', { class: 'themename' }, t.name), h('span', { class: 'meta' }, t.about || 'Mixed by you')))),
     choice('Text size', 'size', [['small', 'S'], ['normal', 'M'], ['large', 'L'], ['huge', 'XL']], 'normal'),
     choice('Spacing', 'space', [['tight', 'Tight'], ['normal', 'Normal'], ['airy', 'Airy']], 'normal'),
     choice('Corners', 'corners', [['square', 'Square'], ['normal', 'Soft'], ['round', 'Round']], 'normal'),
@@ -57,7 +57,7 @@ export function settingsPage(leave) {
   return h('div', { class: 'page' }, h('div', { class: 'bar' }, h('h2', {}, 'Settings')),
     group('looks', 'Look and feel', `${theme().name} theme`, looks),
     group('modules', 'Features', `${enabled().length} of ${allModules().length} switched on`, () => [h('p', { class: 'meta' }, 'Switching one off hides it everywhere. Nothing you saved is deleted, so you can switch it back on.'), allModules().map(m => [
-      toggle(moduleName(m), !off[m.id], v => save({ off: { ...off, [m.id]: !v } }), m.about),
+      toggle(moduleName(m), isOn(m), v => save({ off: { ...off, [m.id]: !v } }), m.about),
       m.id === 'shopping' && !off.shopping && toggle('Count kcal and macros', counting(), v => save({ nokcal: !v }), 'Off keeps your kitchen, shopping list and meals, without the numbers.')])]),
     group('words', 'Names and words', 'Make it sound like you', () => [
       field('App name', 'title', { maxlength: 24, placeholder: 'Daybook' }), field('Your dumpling’s name', 'bao', { maxlength: 20, placeholder: 'Bao' }),

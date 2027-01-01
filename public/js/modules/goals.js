@@ -42,7 +42,7 @@ function form(goal) {
   const title = h('input', { k: k + 't', required: true, maxlength: 120, placeholder: 'e.g. Go for a run', value: goal?.title || '' });
   const target = h('input', { k: k + 'n', type: 'number', min: 1, max: 100000, required: true, value: goal?.target || 3 });
   const period = h('select', { k: k + 'p', value: goal?.period || 'week' }, Object.entries(PERIODS).filter(([v]) => v !== 'day' || goal?.period === 'day').map(([v, l]) => h('option', { value: v }, l)));
-  const options = signals().map(s => h('option', { value: s.id }, s.label));
+  const options = signals().filter(s => !s.watchOnly).map(s => h('option', { value: s.id }, s.label));
   if (goal && !signalOf(goal)) options.push(h('option', { value: goal.signal }, 'Module switched off'));
   const signal = h('select', { k: k + 's', value: goal?.signal || 'goals.check' }, options);
   const due = h('input', { k: k + 'd', type: 'date', value: goal?.due || '' });

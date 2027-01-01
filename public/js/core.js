@@ -212,6 +212,7 @@ export function toast(message, undo) {
 //   measures amounts per day (or null when unknown), for Insights to compare.
 //   insights things worth telling you: { text, weight } or { text, next: true, label, go | run }.
 //   actions  things other modules may ask it to do, through act('name', data).
+//   strip    a line along the bottom of a calendar day: { kind, say }. optional: true keeps the module off until asked for.
 //   marks    what to show on a calendar day;  view: its own page.
 //   day      a section in the day panel; brief: its one-line summary while folded; urgent: true to unfold it.
 //   report   (days) => { line, facts, chart, watch }, its chapter in Insights, or null when there is nothing to say.
@@ -222,7 +223,9 @@ const place = m => { const i = (settings().order || ['goals', 'shopping', 'insig
 // Asked for many times while drawing a screen, and it can't change halfway, so it is worked out once per screen.
 let drawing = false, order = null;
 export const enabled = () => (drawing ? (order ||= sorted()) : sorted());
-const sorted = () => modules.filter(m => !(settings().off || {})[m.id]).sort((a, b) => place(a) - place(b));
+// Most parts start switched on. An optional one stays off until someone asks for it.
+export const isOn = m => { const off = (settings().off || {})[m.id]; return m.optional ? off === false : !off; };
+const sorted = () => modules.filter(isOn).sort((a, b) => place(a) - place(b));
 export const moduleName = m => (m.label ? m.label() : m.name);
 export const signals = () => enabled().flatMap(m => m.signals || []);
 export const measures = () => enabled().flatMap(m => m.measures || []);
