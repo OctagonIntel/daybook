@@ -1,6 +1,6 @@
 // Insights: how things are going, one chapter at a time. What it says depends on how long you've used the app,
 // which parts you use, and which goals you've set. Each module writes its own chapter through report().
-import { register, h, ui, all, today, addDays, range, fmt, weekday, daysBetween, signals, measures, enabled, moduleName, can, act, requestRender } from '../core.js';
+import { register, h, ui, all, today, addDays, range, fmt, weekday, daysBetween, signals, measures, enabled, moduleName, can, act, counting, requestRender } from '../core.js';
 import { ratingOf, levelName } from './rating.js';
 import { columns } from './chart.js';
 
@@ -53,7 +53,7 @@ function comingLater(age) {
   const rated = all('day').filter(d => d.rating).length, has = id => enabled().some(m => m.id === id);
   return [
     rated < 8 && `Rate ${plural(8 - rated, 'more day')} to see what your better days have in common.`, age < 14 && `In ${plural(14 - age, 'day')} you can compare this week with the one before.`,
-    has('goals') && !all('journey').length && 'Add a long-term goal and this page will follow how it’s going.', has('training') && !all('workout').length && 'Log a training session to see your points add up.', has('shopping') && !all('eat').length && 'Log a few meals to see your usual kcal and macros.',
+    has('goals') && !all('journey').length && 'Add a long-term goal and this page will follow how it’s going.', has('training') && !all('workout').length && 'Log a training session to see your points add up.', has('shopping') && counting() && !all('eat').length && 'Log a few meals to see your usual kcal and macros.',
   ].filter(Boolean).slice(0, 3);
 }
 

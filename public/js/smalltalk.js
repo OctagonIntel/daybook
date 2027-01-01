@@ -1,15 +1,11 @@
 // Things to chat about with Bao when there's nothing to do. No AI: each question has its own answers, and "any" covers
 // whatever you type yourself. Add a topic by adding to this list.
+// Nothing here may be about one person: what is personal comes from their own goals, see topics() below.
 export const TOPICS = [
   { id: 'food', name: 'Food', asks: [
     { q: 'Important one first. Soup: food or drink?', picks: [['Food', 'Correct. It has things in it. I have things in me. Case closed.'], ['Drink', 'Bold. I’ve been bathed in it, so for me it’s also furniture.']], any: ['I’ll take that to the noodles and see what they say.'] },
     { q: 'You get one meal forever. What is it?', picks: [['Something warm', 'Warm is a wise category. I’m in it.'], ['Something crunchy', 'Loud, but I respect it.'], ['Breakfast, always', 'Morning food at night is the closest we have to magic.']], any: ['Forever is a long time, and yet I see it.', 'Good choice. I’d visit.'] },
     { q: 'What does home smell like to you?', picks: [['Something cooking', 'Onions in a pan. That’s where everything starts.'], ['Coffee', 'The smell of people deciding to try again.'], ['Clean washing', 'Warm and folded. I relate.']], any: ['That’s a lovely one. I’d like to smell that.'] },
-  ] },
-  { id: 'hk', name: 'Hong Kong', asks: [
-    { q: 'First evening in Hong Kong. Where are we going?', picks: [['The harbour', 'Lights on the water, and me on the railing. Hold on to me.'], ['Somewhere to eat', 'My cousins will be so pleased. And slightly nervous.'], ['Straight to bed', 'Honest. The city will still be there tomorrow. It doesn’t really sleep.']], any: ['I’m in. I’ll pack my smallest bag.'] },
-    { q: 'Top deck of the tram, or the ferry?', picks: [['Tram', 'Front seat, upstairs, window open. Ding ding.'], ['Ferry', 'Wind in the pleats. Yes.'], ['Both', 'This is why I travel with you.']], any: ['We’ll work it out when we get there.'] },
-    { q: 'What will you miss most from here?', picks: [['People', 'They come along more than you’d think. In calls, and in habits.'], ['The space', 'We’ll fold up small. I can teach you.'], ['The food', 'We’ll learn to make it there, badly at first.']], any: ['It’s allowed to be exciting and sad at the same time.', 'Take a little of it with you. It fits.'] },
   ] },
   { id: 'dreams', name: 'Daydreams', asks: [
     { q: 'A free day, nobody needs you. What do you do first?', picks: [['Sleep in', 'The bed has missed you.'], ['Go outside', 'Say hello to a bird for me.'], ['Absolutely nothing', 'My specialist subject.']], any: ['That sounds like a very good day. You could put one in the calendar.'] },
@@ -35,3 +31,31 @@ export const TOPICS = [
 ];
 export const GAMES = { rock: 'Paper', paper: 'Scissors', scissors: 'Rock' }; // what beats each
 export const MORE = ['Another?', 'Keep going?', 'I have more where that came from.'];
+
+// ---------- moving, for anyone with a goal to move somewhere ----------
+// One extra question for places Bao has read about. Everywhere else gets the questions that fit any place.
+const KNOWN = {
+  'hong kong': { q: 'Top deck of the tram, or the ferry?', picks: [['Tram', 'Front seat, upstairs, window open. Ding ding.'], ['Ferry', 'Wind in the pleats. Yes.'], ['Both', 'This is why I travel with you.']], any: ['We’ll work it out when we get there.'] },
+  london: { q: 'Top deck of the bus, or a walk along the river?', picks: [['The bus', 'Front seat, upstairs. We’re driving now.'], ['The river', 'Slowly, with something warm in hand. Not me.']], any: ['We’ll work it out when we get there.'] },
+  tokyo: { q: 'Tiny noodle bar, or the corner shop at midnight?', picks: [['Noodle bar', 'Six seats. I only need a saucer.'], ['Corner shop', 'The warm cabinet by the till is basically my family album.']], any: ['We’ll work it out when we get there.'] },
+  lisbon: { q: 'Up the hill on the tram, or on foot for the view?', picks: [['Tram', 'Hold on tight. I roll.'], ['On foot', 'You walk, I’ll encourage.']], any: ['We’ll work it out when we get there.'] },
+  amsterdam: { q: 'By bike, or by boat?', picks: [['Bike', 'I’ll take the basket. I’m used to baskets.'], ['Boat', 'Gentle bobbing. I was made for this.']], any: ['We’ll work it out when we get there.'] },
+  'new york': { q: 'A slice on the pavement, or a bench in the park?', picks: [['A slice', 'Folded. I respect anything folded.'], ['The park', 'Me, you and one very bold squirrel.']], any: ['We’ll work it out when we get there.'] },
+};
+const ALSO = { hk: 'hong kong', nyc: 'new york' };
+// 'Move to Lisbon by 2028' gives 'Lisbon'. Empty when the title doesn't name a place.
+export function placeIn(title) {
+  const t = title.trim(), to = t.match(/\b(?:mov(?:e|ing)|relocat(?:e|ing)|emigrat(?:e|ing)|liv(?:e|ing)|settl(?:e|ing))\b.*?\b(?:to|in)\s+(.+)$/i);
+  const place = (to ? to[1] : t).replace(/\s*(?:[,.(:;!–]|\b(?:by|in|with|before|after|for|within|next|this|and|when|as|to)\b).*$/i, '').trim();
+  return !place || place.length > 30 || place.split(/\s+/).length > 3 || /\b(my|our|an?|mov\w*|house|flat|home|apartment|place|out|abroad|somewhere)\b/i.test(place) || /\bnew\b/.test(place) ? '' : place;
+}
+export function topics(moves = []) {
+  if (!moves.length) return TOPICS;
+  const place = placeIn(moves[0]), key = place.toLowerCase(), extra = KNOWN[ALSO[key] || key];
+  return [{ id: 'move', name: place || 'The move', asks: [
+    { q: place ? `First evening in ${place}. Where are we going?` : 'First evening in the new place. What are we doing?', picks: [['A long walk', 'No map. Just you, me and a lot of looking up.'], ['Somewhere to eat', 'I’ll ask if they’ve seen my cousins. Dumplings get everywhere.'], ['Straight to bed', 'Honest. It will all still be there tomorrow.']], any: ['I’m in. I’ll pack my smallest bag.'] },
+    ...(extra ? [extra] : []),
+    { q: 'What will you miss most from here?', picks: [['People', 'They come along more than you’d think. In calls, and in habits.'], ['The space', 'We’ll fold up small if we have to. I can teach you.'], ['The food', 'We’ll learn to make it there, badly at first.']], any: ['It’s allowed to be exciting and sad at the same time.', 'Take a little of it with you. It fits.'] },
+    { q: 'What goes in the suitcase first?', picks: [['Something practical', 'Chargers. So many chargers.'], ['Something sentimental', 'Wrap it in a jumper. Two jobs, one jumper.'], ['You, Bao', 'I’ll need a window seat and a damp cloth.']], any: ['Good. I’ll sit on the lid so it closes.'] },
+  ] }, ...TOPICS];
+}

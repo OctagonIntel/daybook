@@ -92,7 +92,7 @@ function plain(rest, now) {
 // What a sentence asks for: { do, ... }. things: { steps, plans, goals }, each [{ id, title, also }]. raw keeps your capitals for titles.
 export function read(raw, { now, things = {}, levels = [] }) {
   const t = clean(raw).replace(/^(hey |hi |ok |okay |please |can you |could you |would you |bao,? |so |um+ |and )+/, '').replace(/[!.]+$/, ''), open = [...(things.steps || []), ...(things.plans || [])];
-  const keep = part => { const i = raw.toLowerCase().replace(/[’‘]/g, "'").indexOf(part); return spell(i < 0 ? part : raw.slice(i, i + part.length)); }; // "buy CISA book" stays CISA
+  const keep = part => { const i = raw.toLowerCase().replace(/[’‘]/g, "'").indexOf(part); return spell(i < 0 ? part : raw.slice(i, i + part.length)); }; // "buy IKEA lamp" stays IKEA
   const ask = /\?$/.test(t) || /^(what|when|how|where|who|why|which|do|does|did|is|are|am|will|should|can|tell|show)\b/.test(t);
   let m;
   if (/\b(suicid|kill myself|end my life|want to die|don't want to (live|be here|exist)|hurt myself|harm myself|self.?harm|better off dead)/.test(t)) return { do: 'crisis' };

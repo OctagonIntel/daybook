@@ -35,6 +35,8 @@ export const on = (type, date) => (index || build()).date[type + date] || [];
 export const get = id => { const r = local.records[id]; return r && !r.deleted ? r : undefined; };
 export const getAny = id => local.records[id];
 export const settings = () => get('settings') || {};
+// Counting kcal is optional: without it Food is just the kitchen and the shopping list, and meals carry no numbers.
+export const counting = () => !settings().nokcal;
 
 const watchers = [];
 export const watch = fn => watchers.push(fn); // told about changes made here, not ones synced from elsewhere
