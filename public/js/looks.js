@@ -21,7 +21,10 @@ const mix = (hex, to, k) => '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.sli
 // Nudges a chosen colour until it can be seen against the background.
 function visible(hex, dark) { let c = hex; for (let k = 0.1; contrast(light(c), dark ? 0.012 : 0.89) < 4.5 && k < 1; k += 0.1) c = mix(hex, dark ? '#ffffff' : '#000000', k); return c; }
 
-export const theme = () => { const s = settings(); return s.theme === 'own' ? { ...THEMES.ember, name: 'Your own', ...(s.own || {}) } : THEMES[s.theme] || THEMES.ember; };
+// Your own colours may come from a restored file, so anything that isn't a plain colour or number is ignored.
+const HEX = /^#[0-9a-f]{6}$/i, num = (v, base) => (typeof v === 'number' && Number.isFinite(v) ? v : base);
+export const safeOwn = (o, base) => ({ hue: num(o?.hue, base.hue), tint: num(o?.tint, base.tint), accent: o?.accent === '' || HEX.test(o?.accent) ? o.accent : base.accent, heat: Array.isArray(o?.heat) ? (o.heat.length === 5 && o.heat.every(c => HEX.test(c)) ? o.heat : base.heat) : o?.heat && ['from', 'to', 'strong'].every(k => Number.isFinite(o.heat[k])) ? o.heat : base.heat });
+export const theme = () => { const s = settings(); return s.theme === 'own' ? { ...THEMES.ember, name: 'Your own', ...safeOwn(s.own, THEMES.ember) } : THEMES[s.theme] || THEMES.ember; };
 // The colours one theme gives the page; the picker uses it for its previews too.
 export function paper(t, dark) {
   const c = (l, k = 1) => `oklch(${l} ${(t.tint * k).toFixed(4)} ${t.hue})`, ink = dark ? '#efeae5' : '#2b2622', accent = t.accent ? visible(t.accent, dark) : ink;

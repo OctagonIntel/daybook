@@ -9,6 +9,8 @@ export const KINDS = [
   { id: 'rate', name: 'Rate the day', about: 'Only if you haven’t yet', on: false, at: '20:30' },
   { id: 'study', name: 'Time to study', about: 'On the days you choose, unless you already have', on: false, at: '18:30', week: [1, 2, 3, 4] },
   { id: 'training', name: 'Time to train', about: 'On the days you choose, unless you already have', on: false, at: '17:30', week: [1, 3, 5] },
+  { id: 'cycle', name: 'Period expected', about: 'Worded so a locked screen gives nothing away', on: false, at: '09:00', days: '1' },
+  { id: 'fertile', name: 'Fertile days start', about: 'Worded the same quiet way', on: false, at: '09:00' },
   { id: 'copy', name: 'Save a copy', about: 'First of each month, for your own safekeeping', on: false, at: '10:00' },
 ];
 export const setup = saved => Object.fromEntries(KINDS.map(k => [k.id, { ...k, ...(saved?.[k.id] || {}) }]));
@@ -28,10 +30,11 @@ export function schedule({ today, now, saved, what, days = 30 }) {
     if (k.rate.on && !what.rated(d)) add(`rate:${d}`, at(d, k.rate.at), 'How was today?', 'One tap gives the day its colour.', 'calendar');
     if (k.study.on && k.study.week.includes(weekday(d)) && !what.studied(d)) add(`study:${d}`, at(d, k.study.at), 'Time to study', `${what.name} has found the glasses. Even ten minutes makes a bun.`, 'study');
     if (k.training.on && k.training.week.includes(weekday(d)) && !what.trained(d)) add(`training:${d}`, at(d, k.training.at), 'Time to train', 'Short and easy still counts.', 'training');
+    for (const [id, less] of [['cycle', Number(k.cycle.days)], ['fertile', 0]]) if (k[id].on && what.cycle?.[id === 'cycle' ? 'period' : 'fertile'].includes(addDays(d, less))) add(`${id}:${d}`, at(d, k[id].at), what.cycle.say || 'A heads-up for the days ahead', 'Open to see.', 'cycle');
     if (k.copy.on && d.endsWith('-01')) add(`copy:${d}`, at(d, k.copy.at), 'Save a copy of Daybook?', 'It’s in Settings, under Data and account.', 'settings');
   }
   return out.sort((a, b) => a.at.localeCompare(b.at)).slice(0, 200);
 }
 // The same notification without saying what it is about.
-const VAGUE = { plan: 'Something you planned is coming up', morning: 'Your list for today is ready', step: 'A goal step is close' };
+const VAGUE = { plan: 'Something you planned is coming up', morning: 'Your list for today is ready', step: 'A goal step is close', cycle: 'A heads-up for the days ahead', fertile: 'A heads-up for the days ahead' };
 export const discreet = n => { const say = VAGUE[n.id.split(':')[0]]; return say ? { ...n, title: 'Daybook', body: say } : n; };

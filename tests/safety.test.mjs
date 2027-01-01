@@ -49,3 +49,9 @@ test('deleted things wait in the bin together, and emptying it leaves no words b
 test('hidden details really are hidden', () => {
   for (const id of ['plan:a:2027-01-01', 'morning:2027-01-01', 'step:b']) { const n = discreet({ id, at: 'x', title: 'Clinic', body: 'Clinic at 3', view: 'calendar' }); assert.ok(!/Clinic/.test(n.title + n.body)); assert.equal(n.id, id); }
 });
+test('a tampered theme cannot put a web address in a colour', async () => {
+  const src = readFileSync(new URL('../public/js/looks.js', import.meta.url), 'utf8'), code = src.slice(src.indexOf('const HEX'), src.indexOf('export const theme')).replace('export ', '');
+  const safe = new Function(code + 'return safeOwn')(), base = { hue: 60, tint: 0.01, accent: '#9a5f4c', heat: { from: 1, to: 2, strong: 0.1 } };
+  assert.deepEqual(safe({ hue: '0) url(x)', tint: 'x', accent: 'url(https://e.example)', heat: ['url(x)', 1, 2, 3, 4] }, base), base);
+  assert.equal(safe({ accent: '#336655' }, base).accent, '#336655');
+});
