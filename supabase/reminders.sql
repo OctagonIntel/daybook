@@ -16,18 +16,23 @@ create table if not exists reminders.devices (
   p256dh text not null check (length(p256dh) < 200), auth text not null check (length(auth) < 100),
   seen timestamptz not null default now()
 );
-create table if not exists reminders.queue (
+-- What is coming up. The words are scrambled like everything else people write; only the time is readable.
+create table if not exists reminders.waiting (
   user_id uuid not null references auth.users (id) on delete cascade,
-  id text not null check (length(id) < 300), at timestamptz not null,
-  title text not null check (length(title) < 200), body text not null check (length(body) < 400), view text not null check (length(view) < 40),
-  primary key (user_id, id)
+  mark bytea not null, at timestamptz not null, box bytea not null, primary key (user_id, mark)
 );
+do $$ begin
+  if to_regclass('reminders.queue') is not null then
+    insert into reminders.waiting select q.user_id, sealed.mark(q.user_id, q.id), q.at, sealed.shut(jsonb_build_object('id', q.id, 'title', q.title, 'body', q.body, 'view', q.view)) from reminders.queue q;
+    drop table reminders.queue;
+  end if;
+end $$;
 -- One-time passes. The sender only works for a call carrying one, so nobody else can use it.
 create table if not exists reminders.passes (pass text primary key, at timestamptz not null default now());
-create index if not exists queue_by_time on reminders.queue (at);
+create index if not exists waiting_by_time on reminders.waiting (at);
 alter table reminders.keys enable row level security;
 alter table reminders.devices enable row level security;
-alter table reminders.queue enable row level security;
+alter table reminders.waiting enable row level security;
 alter table reminders.passes enable row level security;
 
 -- The key pair is made in your browser the first time; later devices use the same one.
@@ -62,9 +67,10 @@ begin
   if auth.uid() is null then raise exception 'Not signed in'; end if;
   if jsonb_typeof(items) is distinct from 'array' or jsonb_array_length(items) > 200 then raise exception 'Invalid list'; end if;
   perform pg_advisory_xact_lock(hashtextextended(auth.uid()::text, 1));
-  delete from reminders.queue q where q.user_id = auth.uid() and q.at > now(); -- anything already due is about to be sent
-  insert into reminders.queue
-    select auth.uid(), i ->> 'id', (i ->> 'at')::timestamptz, i ->> 'title', i ->> 'body', i ->> 'view' from jsonb_array_elements(items) i
+  if exists (select 1 from jsonb_array_elements(items) i where coalesce(length(i ->> 'id'), 999) >= 300 or coalesce(length(i ->> 'title'), 999) >= 200 or coalesce(length(i ->> 'body'), 999) >= 400 or coalesce(length(i ->> 'view'), 999) >= 40) then raise exception 'Invalid list'; end if;
+  delete from reminders.waiting q where q.user_id = auth.uid() and q.at > now(); -- anything already due is about to be sent
+  insert into reminders.waiting
+    select auth.uid(), sealed.mark(auth.uid(), i ->> 'id'), (i ->> 'at')::timestamptz, sealed.shut(jsonb_build_object('id', i ->> 'id', 'title', i ->> 'title', 'body', i ->> 'body', 'view', i ->> 'view')) from jsonb_array_elements(items) i
     where (i ->> 'at')::timestamptz between now() and now() + interval '60 days' on conflict do nothing;
 end $$;
 revoke all on function public.reminder_key(jsonb), public.reminder_device(text, text, text), public.reminder_device_off(text), public.reminder_list(jsonb) from public, anon;
@@ -85,7 +91,8 @@ create or replace function reminders.send_due() returns void
 language plpgsql security definer set search_path = '' as $$
 declare messages jsonb; ticket text := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
 begin
-  with due as (delete from reminders.queue where at <= now() returning *)
+  with gone as (delete from reminders.waiting where at <= now() returning *),
+  due as (select g.user_id, g.at, o.v ->> 'id' as id, o.v ->> 'title' as title, o.v ->> 'body' as body, o.v ->> 'view' as view from gone g cross join lateral (select sealed.open(g.box) as v) o)
   select jsonb_agg(m) into messages from (
     select jsonb_build_object('endpoint', d.endpoint, 'p256dh', d.p256dh, 'auth', d.auth, 'title', due.title, 'body', due.body, 'view', due.view, 'tag', due.id,
       'keys', jsonb_build_object('public', k.public, 'private', k.private, 'site', k.site)) m

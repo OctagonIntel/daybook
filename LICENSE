@@ -1,0 +1,21 @@
+Copyright (c) 2027 OctagonIntel. All rights reserved.
+
+This repository is public so that the app can be hosted from it. It is not open source.
+
+No permission is given to copy, change, distribute, sell, host or build upon the code, design,
+text, artwork or icon in this repository, including the character Bao as drawn and written here,
+except:
+  - what GitHub's Terms of Service allow for viewing and forking on GitHub;
+  - what the law allows without permission; or
+  - with prior written permission from OctagonIntel.
+
+The name Daybook, the icon and Bao may not be used in a way that suggests a connection with or
+approval by OctagonIntel.
+
+Parts made by others stay under their own terms: food data in public/foods.json comes from USDA
+FoodData Central (public domain), barcode lookups use Open Food Facts (Open Database License),
+and packages installed for the tests have their own licences.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED. TO THE
+EXTENT THE LAW ALLOWS, OCTAGONINTEL IS NOT LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY
+ARISING FROM THE SOFTWARE OR ITS USE.
