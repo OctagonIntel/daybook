@@ -48,9 +48,13 @@ export const get = id => { const r = local.records[id]; return r && !r.deleted ?
 export const getAny = id => local.records[id];
 export const settings = () => get('settings') || {};
 
+const watchers = [];
+export const watch = fn => watchers.push(fn); // told about changes made here, not ones synced from elsewhere
 export function put(...ops) {
+  const before = new Map(ops.map(o => [o.id, local.records[o.id]]));
   for (const op of ops) { patchLocal(op); local.outbox.push(op); }
   changed();
+  watchers.forEach(f => f(ops, before));
   sync();
 }
 export const set = (id, patch) => put({ id, patch });
@@ -152,7 +156,24 @@ export function requestRender() {
   setTimeout(() => { if (pressing) return; queued = false; render(); }, 0);
 }
 const keyOf = el => el.dataset.k || el.tagName + (el.getAttribute('aria-label') || el.textContent);
+// Screens are rebuilt on every change, so movement is added afterwards: whatever changed slides or pops from how it was.
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const MOVES = '.meter,.walker,.walked,.racebar i';
+let just = null, lastView;
+addEventListener('change', e => { if (e.target.type === 'checkbox') { just = e.target.dataset.k; navigator.vibrate?.(10); } }, true);
+const snap = () => ({ moves: [...root.querySelectorAll(MOVES)].map(el => el.getAttribute('style')), on: new Set([...root.querySelectorAll('[aria-pressed=true]')].map(keyOf)) });
+function animate(was) {
+  const same = lastView === ui.view, pop = el => el.animate([{ scale: 0.9 }, { scale: 1.06 }, { scale: 1 }], { duration: 260, easing: 'ease-out' });
+  lastView = ui.view;
+  if (calm.matches) return;
+  if (!same) return void root.querySelector('main')?.animate([{ opacity: 0, translate: '0 8px' }, { opacity: 1, translate: '0 0' }], { duration: 200, easing: 'ease-out' });
+  const now = [...root.querySelectorAll(MOVES)];
+  if (now.length === was.moves.length) now.forEach((el, i) => { const to = el.getAttribute('style'); if (to === was.moves[i] || !was.moves[i]) return; el.style.cssText = was.moves[i]; void el.offsetWidth; el.style.cssText = to; });
+  for (const el of root.querySelectorAll('[aria-pressed=true]:not(.cell)')) if (!was.on.has(keyOf(el))) pop(el);
+  if (just) { const el = [...root.querySelectorAll('input[type=checkbox]')].find(x => x.dataset.k === just); if (el) pop(el); just = null; }
+}
 function render() {
+  const was = snap();
   // Keep half-typed text, focus and cursor when data arrives from another device.
   const drafts = new Map();
   for (const el of root.querySelectorAll('input[data-k],textarea[data-k],select[data-k]')) if (el.type !== 'checkbox' && el.value !== el._initial) drafts.set(el.dataset.k, el.value);
@@ -167,6 +188,7 @@ function render() {
       if (typeof focus.s === 'number') try { el.setSelectionRange(focus.s, focus.e); } catch { /* not a text field */ }
     }
   }
+  animate(was);
 }
 // Mark a field as committed so its text isn't carried over as a draft.
 export const settle = (...els) => els.forEach(el => { el._initial = el.value; });
@@ -194,7 +216,7 @@ export function toast(message, undo) {
 const modules = [];
 export const register = m => modules.push(m);
 export const allModules = () => modules;
-const place = m => { const i = (settings().order || ['goals', 'shopping', 'insights', 'meals', 'training', 'bao', 'photos']).indexOf(m.id); return i < 0 ? 99 : i; };
+const place = m => { const i = (settings().order || ['goals', 'shopping', 'insights', 'meals', 'training', 'bao']).indexOf(m.id); return i < 0 ? 99 : i; };
 export const enabled = () => modules.filter(m => !(settings().off || {})[m.id]).sort((a, b) => place(a) - place(b));
 export const moduleName = m => (m.label ? m.label() : m.name);
 export const signals = () => enabled().flatMap(m => m.signals || []);

@@ -1,6 +1,6 @@
 # Daybook
 
-A personal calendar that works on your phone and computer. Rate each day to build a heat map, follow long-term goals step by step, plan things to do and meals, track food and training, keep a private photo album, and see how it’s all going. A dumpling called Bao celebrates when you finish goal steps on time.
+A personal calendar that works on your phone and computer. Rate each day to build a heat map, follow long-term goals step by step, plan things to do and meals, track food and training, and see how it’s all going. A dumpling called Bao keeps you company: he walks to the page you're on, reacts to what you log and celebrates steps finished on time (`public/js/pal.js`).
 
 It is a static site. Supabase handles sign-in and stores the data, and each device keeps a copy so it opens and saves offline.
 
@@ -13,11 +13,9 @@ It is a static site. Supabase handles sign-in and stores the data, and each devi
 5. **Publish.** Push to GitHub, then set **Settings > Pages > Source** to **GitHub Actions**. Each push to `main` runs the tests and publishes the `public` folder. Free GitHub accounts need the repo to be public for this. To keep it private, connect it to another static host and serve `public`.
 6. **Phone.** Open the site, sign in, and choose **Add to Home Screen**.
 
-## Photos
+## Privacy
 
-Photos, and their dates, albums and notes, are encrypted on the device (AES-GCM, with a key protected by a passphrase through PBKDF2) before they are uploaded to a private storage bucket. The server sees only scrambled bytes, how many there are, their sizes and when they were saved. The passphrase is never sent or stored, so **a forgotten passphrase cannot be recovered**. Location and camera details are removed.
-
-Everything else (ratings, notes, goals, food) is protected by sign-in and row-level security, but is not encrypted this way: whoever runs the Supabase project can read it.
+Everything is protected by sign-in and row-level security, but is not encrypted beyond that: whoever runs the Supabase project can read it.
 
 ## Food data
 
@@ -25,7 +23,7 @@ Everything else (ratings, notes, goals, food) is protected by sign-in and row-le
 
 ## Backups
 
-Supabase may pause free projects that go unused, and its free plan may not include backups. **Settings > Download a copy** in the app saves everything except the photos to a file.
+Supabase may pause free projects that go unused, and its free plan may not include backups. **Settings > Download a copy** in the app saves everything to a file.
 
 ## How modules work together
 
