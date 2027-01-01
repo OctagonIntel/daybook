@@ -1,6 +1,6 @@
 // Lets the app open without a connection. Always prefers the newest version when online.
 const CACHE = 'daybook-app';
-const FILES = ['./', 'style.css', 'app.webmanifest', 'icon-192.png', 'icon-512.png', 'foods.json', ...['app', 'core', 'cloud', 'config', 'looks', 'settings-page', 'pal', 'dates', 'talk', 'remind-plan', 'reminders'].map(m => `js/${m}.js`),
+const FILES = ['./', 'style.css', 'app.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable.png', 'foods.json', ...['app', 'core', 'cloud', 'config', 'looks', 'settings-page', 'pal', 'bao-art', 'dates', 'talk', 'remind-plan', 'reminders'].map(m => `js/${m}.js`),
   ...['rating', 'plans', 'meals', 'goals', 'goal-timeline', 'journeys', 'bao', 'training', 'food', 'food-text', 'food-library', 'chart', 'insights', 'study', 'study-clock', 'chat'].map(m => `js/modules/${m}.js`)];
 const URLS = new Set(FILES.map(f => new URL(f, self.registration.scope).href));
 
@@ -21,16 +21,38 @@ self.addEventListener('fetch', e => {
   })());
 });
 
-// Reminders. The server sends { title, body, view, tag }, readable only by this browser.
+// Reminders. The server sends { title, body, view, tag }, readable only by this browser. The tag starts with what kind it is,
+// which decides the picture (drawn by tools/pictures.mjs) and the buttons. Phones that don't show buttons or wide pictures skip them.
+const LOOKS = {
+  plan: { buttons: [['done', 'Done'], ['open', 'Open']] },
+  morning: { wide: true, buttons: [['open', 'See my day']] },
+  step: { wide: true, buttons: [['done', 'Done'], ['open', 'Open']] },
+  checkin: { wide: true, buttons: [['start', 'Let’s go']] },
+  rate: { buttons: [['good', 'Good'], ['rough', 'Rough']] },
+  study: { wide: true, buttons: [['start', 'Start 25 min']] },
+  training: { wide: true, buttons: [['open', 'Log it']] },
+  copy: { buttons: [['open', 'Open settings']] },
+  test: { as: 'hello', wide: true, buttons: [['open', 'Hello, you']] },
+};
 self.addEventListener('push', e => {
   let m = {};
   try { m = e.data.json(); } catch { /* an empty message still has to show something */ }
-  e.waitUntil(self.registration.showNotification(m.title || 'Daybook', { body: m.body || '', tag: m.tag || 'daybook', icon: 'icon-192.png', data: { view: m.view || 'calendar' } }));
+  const tag = m.tag || 'daybook', kind = tag.split(':')[0], look = LOOKS[kind] || {}, picture = look.as || (LOOKS[kind] ? kind : 'hello');
+  e.waitUntil((async () => {
+    // Yesterday's list or nudge is no use once today's arrives.
+    if (kind !== 'plan' && kind !== 'step') for (const old of await self.registration.getNotifications()) if (old.tag !== tag && old.tag.split(':')[0] === kind) old.close();
+    await self.registration.showNotification(m.title || 'Daybook', {
+      body: m.body || '', tag, icon: `notes/${picture}.png`, badge: 'notes/badge.png', ...(look.wide ? { image: `notes/wide-${picture}.png` } : {}),
+      actions: (look.buttons || []).map(([action, title]) => ({ action, title })), vibrate: [40, 60, 40], data: { view: m.view || 'calendar' },
+    });
+  })());
 });
+// A button is left as a note for the app, which does the work once it is open and signed in. It stays on this device.
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  const view = e.notification.data?.view || 'calendar';
+  const view = e.notification.data?.view || 'calendar', act = e.action;
   e.waitUntil((async () => {
+    if (act && act !== 'open') await (await caches.open(CACHE)).put('tapped', new Response(JSON.stringify({ act, tag: e.notification.tag, at: Date.now() })));
     const open = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).find(c => c.url.startsWith(self.registration.scope));
     if (open) { await open.focus(); open.postMessage({ view }); } else await self.clients.openWindow('./?view=' + encodeURIComponent(view));
   })());

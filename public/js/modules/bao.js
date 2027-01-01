@@ -1,25 +1,24 @@
 // Bao: a dumpling who walks your goals with you. Steps done on time earn something silly to wear.
+import { P, L, baoArt } from '../bao-art.js';
 import { register, all, get, set, newId, remove, h, svg, ui, settings, today, fmt, act, can, toast, requestRender } from '../core.js';
 
-const P = (d, fill, more) => ['path', { d, fill, ...more }];
-const L = (d, stroke = '#2a2320', w = 2.5) => ['path', { d, fill: 'none', stroke, 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }];
 // Drawn in a 100 x 100 box; the head's top is near y = 30. where: head, face or body.
 const TREASURES = [
-  { id: 'cone', name: 'a traffic cone', where: 'head', art: [P('M50 2 62 31H38z', '#f0743e'), P('M45 15h10l2.500 6h-15z', '#fff'), P('M31 29h38v5H31z', '#d95b27')] },
+  { id: 'cone', name: 'a traffic cone', where: 'head', art: [P('M50 2 62 31H38z', '#dd8257'), P('M45 15h10l2.500 6h-15z', '#fff'), P('M31 29h38v5H31z', '#b8623c')] },
   { id: 'tash', name: 'a very serious moustache', where: 'face', art: [P('M50 62c-5-5-14-4-19 3 7 1 14 2 19-1 5 3 12 2 19 1-5-7-14-8-19-3z', '#4a3026')] },
-  { id: 'tart', name: 'an egg tart', where: 'head', art: [P('M33 20h34l-5 14H38z', '#d99a4a'), ['ellipse', { cx: 50, cy: 20, rx: 17, ry: 5.5, fill: '#ffd24d' }], ['ellipse', { cx: 45, cy: 19, rx: 4, ry: 1.5, fill: '#e8a92e' }]] },
-  { id: 'bow', name: 'a bow tie for no occasion', where: 'body', art: [P('M50 80 36 72v16zM50 80l14-8v16z', '#c23b5a'), ['circle', { cx: 50, cy: 80, r: 4, fill: '#8f2440' }]] },
-  { id: 'duck', name: 'a duck who lives there now', where: 'head', art: [P('M36 24c0 8 6 10 14 10s16-3 15-12c-4 3-8 3-11 1 2-6-1-12-7-12s-9 5-8 10z', '#ffd84a'), P('M39 17l-8 2 8 3z', '#f08a24'), ['circle', { cx: 45, cy: 16, r: 1.6, fill: '#2a2320' }]] },
-  { id: 'monocle', name: 'a monocle', where: 'face', art: [['circle', { cx: 61, cy: 53, r: 9, fill: '#fff', 'fill-opacity': 0.25, stroke: '#c9973a', 'stroke-width': 2.5 }], L('M68 59c5 6 5 14 2 22', '#c9973a', 1.5)] },
-  { id: 'tram', name: 'a tiny Hong Kong tram', where: 'head', art: [P('M34 6h32v26H34z', '#1f8a5b'), P('M37 9h7v7h-7zM46.500 9h7v7h-7zM56 9h7v7h-7zM37 20h7v7h-7zM46.500 20h7v7h-7zM56 20h7v7h-7z', '#fff3cf'), P('M34 17h32v2H34z', '#f2c14e')] },
-  { id: 'lemon', name: 'half a lemon', where: 'head', art: [P('M30 33a20 20 0 0 1 40 0z', '#f6cf3a'), P('M34 32a16 16 0 0 1 32 0z', '#fff2a8'), L('M50 32V18M50 32 39 21M50 32l11-11', '#f6cf3a', 1.6)] },
+  { id: 'tart', name: 'an egg tart', where: 'head', art: [P('M33 20h34l-5 14H38z', '#cf9d62'), ['ellipse', { cx: 50, cy: 20, rx: 17, ry: 5.5, fill: '#f0cd75' }], ['ellipse', { cx: 45, cy: 19, rx: 4, ry: 1.5, fill: '#d9ab4f' }]] },
+  { id: 'bow', name: 'a bow tie for no occasion', where: 'body', art: [P('M50 80 36 72v16zM50 80l14-8v16z', '#b5586a'), ['circle', { cx: 50, cy: 80, r: 4, fill: '#843c4c' }]] },
+  { id: 'duck', name: 'a duck who lives there now', where: 'head', art: [P('M36 24c0 8 6 10 14 10s16-3 15-12c-4 3-8 3-11 1 2-6-1-12-7-12s-9 5-8 10z', '#f2d27a'), P('M39 17l-8 2 8 3z', '#dd9550'), ['circle', { cx: 45, cy: 16, r: 1.6, fill: '#2a2320' }]] },
+  { id: 'monocle', name: 'a monocle', where: 'face', art: [['circle', { cx: 61, cy: 53, r: 9, fill: '#fff', 'fill-opacity': 0.25, stroke: '#b8935a', 'stroke-width': 2.5 }], L('M68 59c5 6 5 14 2 22', '#b8935a', 1.5)] },
+  { id: 'tram', name: 'a tiny Hong Kong tram', where: 'head', art: [P('M34 6h32v26H34z', '#4f8a6d'), P('M37 9h7v7h-7zM46.500 9h7v7h-7zM56 9h7v7h-7zM37 20h7v7h-7zM46.500 20h7v7h-7zM56 20h7v7h-7z', '#fff3cf'), P('M34 17h32v2H34z', '#e3bd68')] },
+  { id: 'lemon', name: 'half a lemon', where: 'head', art: [P('M30 33a20 20 0 0 1 40 0z', '#e9cb68'), P('M34 32a16 16 0 0 1 32 0z', '#fbf0bf'), L('M50 32V18M50 32 39 21M50 32l11-11', '#e9cb68', 1.6)] },
   { id: 'shades', name: 'sunglasses, worn indoors', where: 'face', art: [P('M30 47h17v6a8.500 8.500 0 0 1-17 0zM53 47h17v6a8.500 8.500 0 0 1-17 0z', '#1e1b1a'), L('M46 49h8', '#1e1b1a', 3)] },
-  { id: 'brolly', name: 'an umbrella hat', where: 'head', art: [P('M22 26a28 22 0 0 1 56 0c-5-4-9-4-14 0-5-4-9-4-14 0-5-4-9-4-14 0-5-4-9-4-14 0z', '#8b5cc7'), L('M50 4v28', '#3c2a52', 2)] },
-  { id: 'medal', name: 'a medal for being round', where: 'body', art: [P('M42 70h16l-5 10h-6z', '#c23b5a'), ['circle', { cx: 50, cy: 84, r: 7, fill: '#f2c14e', stroke: '#b98718', 'stroke-width': 1.5 }]] },
-  { id: 'crown', name: 'a crown, slightly too big', where: 'head', art: [P('M28 34 25 10l13 10L50 5l12 15 13-10-3 24z', '#f2c14e'), ['circle', { cx: 50, cy: 26, r: 3, fill: '#c23b5a' }]] },
+  { id: 'brolly', name: 'an umbrella hat', where: 'head', art: [P('M22 26a28 22 0 0 1 56 0c-5-4-9-4-14 0-5-4-9-4-14 0-5-4-9-4-14 0-5-4-9-4-14 0z', '#8f7bab'), L('M50 4v28', '#3c2a52', 2)] },
+  { id: 'medal', name: 'a medal for being round', where: 'body', art: [P('M42 70h16l-5 10h-6z', '#b5586a'), ['circle', { cx: 50, cy: 84, r: 7, fill: '#e3bd68', stroke: '#a98238', 'stroke-width': 1.5 }]] },
+  { id: 'crown', name: 'a crown, slightly too big', where: 'head', art: [P('M28 34 25 10l13 10L50 5l12 15 13-10-3 24z', '#e3bd68'), ['circle', { cx: 50, cy: 26, r: 3, fill: '#b5586a' }]] },
 ];
-const BERET = { id: 'beret', name: 'an artist’s beret', where: 'head', art: [P('M27 29c0-12 14-19 27-17 14 2 22 9 19 16-4 6-44 8-46 1z', '#7a2f4f'), L('M52 12l2-6', '#7a2f4f', 3)] };
-const SWEAT = { id: 'sweat', name: 'a sweatband', where: 'head', art: [P('M25 40c12-9 38-9 50 0l-2 7c-12-8-34-8-46 0z', '#e4572e'), L('M27 43c13-8 33-8 46 0', '#fff', 1.5)] };
+const BERET = { id: 'beret', name: 'an artist’s beret', where: 'head', art: [P('M27 29c0-12 14-19 27-17 14 2 22 9 19 16-4 6-44 8-46 1z', '#7f4a5c'), L('M52 12l2-6', '#7f4a5c', 3)] };
+const SWEAT = { id: 'sweat', name: 'a sweatband', where: 'head', art: [P('M25 40c12-9 38-9 50 0l-2 7c-12-8-34-8-46 0z', '#cf7355'), L('M27 43c13-8 33-8 46 0', '#fff', 1.5)] };
 
 export const baoName = () => settings().bao || 'Bao';
 const nodes = art => art.map(([tag, attrs]) => svg(tag, attrs));
@@ -39,31 +38,12 @@ const outfit = () => {
   return ['body', 'face', 'head'].map(k => have.get(w[k]) || (w[k] && get(w[k])) || null).filter(Boolean);
 };
 
-// mood: happy, party, wait or nap
-// hold: something to carry, by page.
-const HOLD = {
-  goals: [P('M80 66h20v17H80z', '#a9683b'), L('M86 66v-4h8v4', '#6e4122', 2), P('M80 73h20v2H80z', '#6e4122')],
-  insights: [['circle', { cx: 88, cy: 58, r: 9, fill: '#fff', 'fill-opacity': 0.35, stroke: '#8a5a34', 'stroke-width': 3 }], L('M82 66l-7 9', '#8a5a34', 4)],
-  training: [L('M80 70h20', '#6b6461', 3), P('M78 62h5v16h-5zM97 62h5v16h-5z', '#4a4543')],
-  shopping: [P('M76 66h24c0 9-5 14-12 14s-12-5-12-14z', '#c9486b'), L('M84 62c-2-3 2-5 0-8M92 62c-2-3 2-5 0-8', '#b8aea7', 1.8)],
-  meals: [L('M86 48v32', '#b8aea7', 3), ['ellipse', { cx: 86, cy: 46, rx: 5, ry: 7, fill: '#b8aea7' }]],
-  study: [P('M76 64c6-3 9-1 12 1v16c-3-2-6-4-12-1zM100 64c-6-3-9-1-12 1v16c3-2 6-4 12-1z', '#fff6e0', { stroke: '#a9683b', 'stroke-width': 1.5 })],
-  calendar: [P('M80 78l14-22 6 4-14 22-7 3z', '#f2b134'), P('M79 85l1-7 6 4z', '#f6e3c4')],
-};
+// mood: happy, party, wait, nap or love
+// hold: a page's id, for something to carry. See bao-art.js for the drawing itself.
+const build = list => list.map(([tag, attrs, kids]) => svg(tag, attrs, ...(kids ? build(kids.filter(Boolean)) : [])));
 export function bao(mood = 'happy', extra, label, hold) {
-  const eyes = { nap: [L('M35 54c2 3 6 3 8 0M57 54c2 3 6 3 8 0')], party: [L('M35 54c2-4 6-4 8 0M57 54c2-4 6-4 8 0')] }[mood] || [['circle', { cx: 39, cy: 53, r: 3.2, fill: '#2a2320' }], ['circle', { cx: 61, cy: 53, r: 3.2, fill: '#2a2320' }]];
-  const mouth = { nap: L('M47 63h6'), party: P('M43 60c2 8 12 8 14 0z', '#8f2440'), wait: L('M46 64c2-2 6-2 8 0') }[mood] || L('M44 61c3 4 9 4 12 0');
-  const worn = [...outfit(), ...(extra ? [extra] : [])];
-  const draw = w => (w.art ? nodes(w.art) : [svg('g', { transform: 'translate(24 -12) scale(.52)' }, ...drawingNodes(w))]);
-  const at = k => worn.filter(w => (w.where || 'head') === k).slice(-1).flatMap(draw);
-  return svg('svg', { viewBox: '0 -14 100 114', class: 'bao ' + mood, role: 'img', 'aria-label': label || baoName() },
-    svg('ellipse', { cx: 50, cy: 95, rx: 30, ry: 4, fill: '#000', opacity: 0.16 }),
-    svg('g', { class: 'legs' }, ...nodes([L('M38 88v7', '#d9c3a5', 5), L('M62 88v7', '#d9c3a5', 5)])),
-    svg('g', { class: 'body' },
-      ...nodes([P('M50 27c4 0 6 4 10 5 18 5 28 20 28 36 0 17-17 24-38 24s-38-7-38-24c0-16 10-31 28-36 4-1 6-5 10-5z', '#fbf1de'), L('M50 29c-1 5-4 9-9 12M50 29c0 6 0 9 0 13M50 29c1 5 4 9 9 12', '#dfc9a8', 2), ['circle', { cx: 30, cy: 62, r: 5, fill: '#f3a8a0', opacity: 0.7 }], ['circle', { cx: 70, cy: 62, r: 5, fill: '#f3a8a0', opacity: 0.7 }]]), svg('g', { class: 'eyes' }, ...nodes(eyes)), svg('g', { class: 'mouth' }, ...nodes([mouth])),
-      HOLD[hold] && svg('g', { class: 'hold' }, ...nodes([...HOLD[hold], ['circle', { cx: 79, cy: 73, r: 4.5, fill: '#f3e2c4' }]])),
-      ...at('body'), ...at('face'), ...at('head')),
-    mood === 'nap' && svg('text', { x: 78, y: 26, 'font-size': 14, fill: 'currentColor' }, 'z z'));
+  const worn = [...outfit(), ...(extra ? [extra] : [])].map(w => ({ where: w.where, kids: w.art || [['g', { transform: 'translate(24 -12) scale(.52)' }, (w.strokes || []).map(k => L(k.d, k.c, k.w))]] }));
+  return svg('svg', { viewBox: '0 -14 100 114', class: 'bao ' + mood, role: 'img', 'aria-label': label || baoName() }, ...build(baoArt({ mood, hold, worn })));
 }
 
 // Bao saying something inside a page: an empty list, a question, a wait.

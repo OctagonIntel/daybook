@@ -21,14 +21,14 @@ export function schedule({ today, now, saved, what, days = 30 }) {
   const steps = what.steps.filter(s => s.date && !s.done && !what.muted?.[s.goal]);
   for (let i = 0; i < days; i++) {
     const d = addDays(today, i), plans = what.plansOn(d).filter(p => !p.quiet && !what.done(p, d)), due = steps.filter(s => s.date === d);
-    if (k.plans.on) for (const p of plans) if (p.time) { const b = Number(k.plans.before); add(`plan:${p.id}:${d}`, at(d, p.time, b), p.title, b ? `At ${p.time}, in ${b >= 60 ? `${b / 60} hour${b > 60 ? 's' : ''}` : `${b} minutes`}` : 'Now', 'calendar'); }
-    if (k.morning.on && plans.length + due.length) { const all = [...plans.map(p => (p.time ? `${p.time} ` : '') + p.title), ...due.map(s => s.title)]; add(`morning:${d}`, at(d, k.morning.at), all.length === 1 ? 'One thing today' : `${all.length} things today`, all.slice(0, 4).join(', ') + (all.length > 4 ? ` and ${all.length - 4} more` : ''), 'calendar'); }
+    if (k.plans.on) for (const p of plans) if (p.time) { const b = Number(k.plans.before); add(`plan:${p.id}:${d}`, at(d, p.time, b), p.title, b ? `${p.time}, in ${b >= 60 ? `${b / 60} hour${b > 60 ? 's' : ''}` : `${b} minutes`}` : 'Starting now', 'calendar'); }
+    if (k.morning.on && plans.length + due.length) { const all = [...plans.map(p => (p.time ? `${p.time} ` : '') + p.title), ...due.map(s => s.title)]; add(`morning:${d}`, at(d, k.morning.at), all.length === 1 ? 'Good morning! One thing today' : `Good morning! ${all.length} things today`, all.length === 1 ? all[0] : all.slice(0, 4).map(x => '• ' + x).join('\n') + (all.length > 4 ? `\nand ${all.length - 4} more` : ''), 'calendar'); }
     if (k.steps.on) { const n = Number(k.steps.days); for (const s of steps.filter(s => s.date === addDays(d, n))) add(`step:${s.id}`, at(d, k.steps.at), s.title, `${s.goalName}: ${s.loose ? `aimed for ${fmt(s.date, { month: 'long' })}, which is nearly over` : n ? `due ${n === 1 ? 'tomorrow' : `in ${n} days`}` : 'due today'}`, 'goals'); }
     if (k.checkin.on && weekday(d) === Number(k.checkin.day) && !what.checked(d)) add(`checkin:${d}`, at(d, k.checkin.at), `${what.name} has the kettle on`, 'Two minutes to look back at the week?', 'bao');
-    if (k.rate.on && !what.rated(d)) add(`rate:${d}`, at(d, k.rate.at), 'How was today?', 'Give the day its colour.', 'calendar');
+    if (k.rate.on && !what.rated(d)) add(`rate:${d}`, at(d, k.rate.at), 'How was today?', 'One tap gives the day its colour.', 'calendar');
     if (k.study.on && k.study.week.includes(weekday(d)) && !what.studied(d)) add(`study:${d}`, at(d, k.study.at), 'Time to study', `${what.name} has found the glasses. Even ten minutes makes a bun.`, 'study');
     if (k.training.on && k.training.week.includes(weekday(d)) && !what.trained(d)) add(`training:${d}`, at(d, k.training.at), 'Time to train', 'Short and easy still counts.', 'training');
-    if (k.copy.on && d.endsWith('-01')) add(`copy:${d}`, at(d, k.copy.at), 'Save a copy of Daybook?', 'Settings, then Data and account.', 'settings');
+    if (k.copy.on && d.endsWith('-01')) add(`copy:${d}`, at(d, k.copy.at), 'Save a copy of Daybook?', 'It’s in Settings, under Data and account.', 'settings');
   }
   return out.sort((a, b) => a.at.localeCompare(b.at)).slice(0, 200);
 }
