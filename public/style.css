@@ -583,5 +583,5 @@ a.button { display: inline-flex; align-items: center; min-height: 44px; padding:
 .month, .year { touch-action: pan-y; }
 @media (max-width: 860px) {
   .calendar > .day, .calendar > .coming { grid-row: auto; grid-column: 1; }
-  .calendar .bar { flex-wrap: nowrap; gap: 6px; } .stepmonth h2 { font-size: 1.1875rem; white-space: nowrap; } .calendar .bar .switch button { padding: 0 11px; }
+  .calendar .bar { gap: 6px 2px; } .stepmonth { gap: 0; } .stepmonth h2 { font-size: clamp(.9375rem, 4.5vw, 1.1875rem); white-space: nowrap; } .calendar .bar .switch button { padding: 0 9px; }
 }
