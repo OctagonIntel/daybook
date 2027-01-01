@@ -3,7 +3,7 @@ import { register, today, addDays, range, fmt, toast, all, on, get, set, put, ne
 
 const REPEATS = { '': 'Doesn’t repeat', daily: 'Every day', weekdays: 'Every weekday', weekly: 'Every week', monthly: 'Every month' };
 const doneId = (p, date) => `done:${p.id}:${date}`;
-const isDone = (p, date) => !!get(doneId(p, date))?.on;
+export const isDone = (p, date) => !!get(doneId(p, date))?.on;
 
 function falls(p, date) {
   if (date < p.date || p.skip?.includes(date)) return false;
@@ -65,6 +65,12 @@ register({
   actions: {
     'plans.add': ({ id, ...plan }) => set(id || newId('plan'), { type: 'plan', time: '', repeat: '', goal: '', deleted: false, ...plan }),
   },
+  report(days) {
+    const per = days.filter(d => d < today()).map(d => ({ d, all: plansOn(d).length, done: doneCount(d) })), sum = (l, k) => l.reduce((t, x) => t + x[k], 0), total = sum(per, 'all');
+    if (!total) return null;
+    const share = Math.round((sum(per, 'done') / total) * 100), byDay = [0, 1, 2, 3, 4, 5, 6].map(w => per.filter(x => weekday(x.d) === w)).filter(l => sum(l, 'all') >= 3).sort((a, b) => sum(b, 'done') / sum(b, 'all') - sum(a, 'done') / sum(a, 'all'));
+    return { line: `You finished ${sum(per, 'done')} of ${total} plans (${share}%).`, facts: [byDay.length > 1 && `${fmt(byDay[0][0].d, { weekday: 'long' })} is your strongest day, ${fmt(byDay.at(-1)[0].d, { weekday: 'long' })} the one where plans slip.`, share < 40 && total >= 10 && 'Planning fewer things a day may make them easier to finish.'] };
+  },
   insights() {
     const out = [], days = range(addDays(today(), -30), addDays(today(), -1));
     const open = days.slice(-7).flatMap(d => on('plan', d).filter(p => !p.repeat && !isDone(p, d)));
@@ -76,18 +82,13 @@ register({
         toast('Moved to today', () => put(...old));
       },
     });
-    const per = days.map(d => ({ d, all: plansOn(d).length, done: doneCount(d) })), sum = (list, k) => list.reduce((t, x) => t + x[k], 0);
-    if (sum(per, 'all') >= 8) {
-      const byDay = [0, 1, 2, 3, 4, 5, 6].map(w => per.filter(x => weekday(x.d) === w)).filter(l => sum(l, 'all') >= 4).sort((a, b) => sum(b, 'done') / sum(b, 'all') - sum(a, 'done') / sum(a, 'all'));
-      out.push({ weight: 1, text: `You finished ${sum(per, 'done')} of ${sum(per, 'all')} plans in the last 30 days${byDay.length > 1 && sum(byDay[0], 'done') ? `. ${fmt(byDay[0][0].d, { weekday: 'long' })} is your strongest day` : ''}.` });
-    }
     return out;
   },
   marks: date => plansOn(date).map(p => ({ kind: 'plan', text: (p.time ? p.time + ' ' : '') + p.title, done: isDone(p, date) })),
+  open: true,
   day(date) {
     const plans = plansOn(date);
-    return h('section', { class: 'block' },
-      h('h3', {}, 'Plans'),
+    return [
       plans.length > 0 && h('ul', { class: 'list' }, plans.map(p => {
         if (ui.edit === p.id) return h('li', { class: 'editing' }, form(date, p));
         const done = isDone(p, date);
@@ -99,6 +100,6 @@ register({
             h('span', { class: 'title' }, p.title),
             h('span', { class: 'meta' }, [p.time, p.repeat && REPEATS[p.repeat], goal && 'Goal: ' + goal.title].filter(Boolean).join(' · '))));
       })),
-      form(date));
+      form(date)];
   },
 });

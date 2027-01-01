@@ -1,17 +1,23 @@
 // The shell: calendar, year heat map, day panel, settings. Modules fill in the rest.
-import { h, svg, ui, mount, requestRender, enabled, allModules, settings, set, today, addDays, addMonths, monthStart, monthEnd, weekStart, range, fmt, link, sync, waiting, signOut, exportData, toast } from './core.js';
-import { user, signIn } from './cloud.js';
-import { ratingOf, LEVELS } from './modules/rating.js';
-import './modules/plans.js';
+import { h, svg, ui, mount, requestRender, enabled, moduleName, settings, today, addDays, addMonths, monthStart, monthEnd, weekStart, range, fmt, link, sync, waiting, signOut } from './core.js';
+import { signIn } from './cloud.js';
+import { applyLooks } from './looks.js';
+import { settingsPage } from './settings-page.js';
+import { ratingOf, levelName, stickerOn } from './modules/rating.js';
+import { sticker } from './modules/bao.js';
+import { plansOn, isDone } from './modules/plans.js';
+import { dueOn, finishOn } from './modules/journeys.js';
+import { lock } from './modules/photos.js';
 import './modules/meals.js';
 import './modules/goals.js';
 import './modules/food.js';
+import './modules/training.js';
 import './modules/insights.js';
 // To add a module: create modules/yours.js, call register({...}) in it, and import it here.
 
 const has = id => enabled().some(m => m.id === id);
 const heat = date => (has('rating') ? ratingOf(date) : 0);
-const describe = date => fmt(date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + (heat(date) ? `, ${LEVELS[heat(date) - 1]}` : '');
+const describe = date => fmt(date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + (heat(date) ? `, ${levelName(heat(date))}` : '');
 
 function pick(date) { ui.date = date; ui.month = monthStart(date); ui.edit = null; ui.mealDate = null; requestRender(); }
 const grid = month => { const a = weekStart(month); return range(a, addDays(weekStart(monthEnd(month)), 6)); };
@@ -35,8 +41,9 @@ function monthView() {
         'aria-pressed': String(d === ui.date), 'aria-label': describe(d) + (marks.length ? `, ${marks.length} ${marks.length === 1 ? 'entry' : 'entries'}` : ''), onclick: () => pick(d),
       },
         h('span', { class: 'num' }, String(Number(d.slice(8)))),
-        h('span', { class: 'titles' }, marks.slice(0, 3).map(m => h('span', { class: m.kind + (m.done ? ' did' : '') }, m.text)), marks.length > 3 && h('span', { class: 'extra' }, `+${marks.length - 3} more`)),
-        h('span', { class: 'dots' }, [...new Set(marks.map(m => m.kind))].map(k => h('i', { class: k }))));
+        settings().titles && h('span', { class: 'titles' }, marks.slice(0, 3).map(m => h('span', { class: m.kind + (m.done ? ' did' : '') }, m.text)), marks.length > 3 && h('span', { class: 'extra' }, `+${marks.length - 3} more`)),
+        !settings().nostickers && stickerOn(d) && sticker(stickerOn(d)),
+        !settings().nodots && h('span', { class: 'dots' + (settings().titles ? ' alsotitles' : '') }, [...new Set(marks.map(m => (m.big ? 'finish' : m.kind)).filter(k => ['plan', 'goal', 'finish'].includes(k)))].map(k => h('i', { class: k }))));
     })),
   ];
 }
@@ -52,6 +59,21 @@ function yearView() {
       })))))),
   ];
 }
+// Appointments and goal dates, kept out of the grid and listed here instead.
+function comingUp() {
+  const n = Number(settings().ahead) || 14, rows = range(today(), addDays(today(), n - 1)).flatMap(d => [
+    ...(has('goals') ? finishOn(d).filter(g => !g.done).map(g => ({ d, text: g.title, note: 'Finish date' })) : []), ...(has('goals') ? dueOn(d).filter(s => !s.done).map(s => ({ d, text: s.title, note: 'Goal step' })) : []),
+    ...(has('plans') ? plansOn(d).filter(p => !isDone(p, d) && (!p.repeat || d <= addDays(today(), 1))).map(p => ({ d, text: p.title, note: p.time || '' })) : [])]);
+  const shown = rows.slice(0, ui.open.coming ? 60 : 6), name = d => (d === today() ? 'Today' : d === addDays(today(), 1) ? 'Tomorrow' : fmt(d, { weekday: 'short', day: 'numeric', month: 'short' }));
+  return h('section', { class: 'coming' }, h('h3', {}, 'Coming up'), shown.length ? h('ul', {}, shown.map(r => h('li', {}, h('button', { onclick: () => pick(r.d) }, h('span', { class: 'when' }, name(r.d)), h('span', { class: 'what' }, r.text), h('span', { class: 'meta' }, r.note))))) : h('p', { class: 'meta' }, `Nothing planned for the next ${n} days.`),
+    rows.length > 6 && h('button', { class: 'quiet', onclick: () => { ui.open.coming = !ui.open.coming; requestRender(); } }, ui.open.coming ? 'Show fewer' : `${rows.length - 6} more`));
+}
+// The rating and plans stay open; everything else folds down to one line until you want it.
+function section(m) {
+  const body = m.day(ui.date), title = { rating: 'How was the day?' }[m.id] || moduleName(m), key = 'day' + m.id;
+  if (m.open) return h('section', {}, h('h3', {}, title), body);
+  return h('details', { class: 'fold', open: ui.open[key] ?? !!m.urgent?.(ui.date), ontoggle: e => { if ((ui.open[key] ?? !!m.urgent?.(ui.date)) !== e.target.open) ui.open[key] = e.target.open; } }, h('summary', {}, h('span', {}, title), h('span', { class: 'meta' }, m.brief?.(ui.date) || '')), h('div', { class: 'foldbody' }, body));
+}
 function calendarPage() {
   const year = ui.mode === 'year';
   const move = n => { ui.month = addMonths(ui.month, year ? n * 12 : n); requestRender(); };
@@ -64,40 +86,15 @@ function calendarPage() {
           h('button', { class: 'quiet', 'aria-label': year ? 'Next year' : 'Next month', onclick: () => move(1) }, '›')),
         h('div', { class: 'switch', role: 'group', 'aria-label': 'Calendar view' }, [['month', 'Month'], ['year', 'Year']].map(([m, l]) => h('button', { 'aria-pressed': String(ui.mode === m), onclick: () => { ui.mode = m; requestRender(); } }, l)))),
       year ? yearView() : monthView(),
-      h('div', { class: 'legend' }, has('rating') && LEVELS.map((l, i) => h('span', { 'aria-hidden': 'true' }, h('i', { class: `heat${i + 1}` }), l)),
-        (ui.date !== today() || ui.month !== monthStart(today())) && h('button', { class: 'gotoday', onclick: () => pick(today()) }, 'Today'))),
+      h('div', { class: 'legend' }, has('rating') && h('span', { 'aria-hidden': 'true' }, levelName(1), h('span', { class: 'scalebar' }, [1, 2, 3, 4, 5].map(n => h('i', { class: `heat${n}` }))), levelName(5)),
+        (ui.date !== today() || ui.month !== monthStart(today())) && h('button', { class: 'gotoday', onclick: () => pick(today()) }, 'Today')),
+      !year && comingUp()),
     h('aside', { class: 'day', 'aria-label': 'Selected day' },
       h('header', {}, h('p', { class: 'meta' }, ui.date === today() ? 'Today' : fmt(ui.date, { year: 'numeric' })), h('h2', {}, fmt(ui.date, { weekday: 'long', day: 'numeric', month: 'long' }))),
-      enabled().map(m => m.day?.(ui.date))));
+      enabled().filter(m => m.day).sort((a, b) => !!b.open - !!a.open).map(section)));
 }
 
-function download() {
-  const a = h('a', { href: URL.createObjectURL(new Blob([exportData()], { type: 'application/json' })), download: `daybook-${today()}.json` });
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
-function settingsPage() {
-  const off = settings().off || {};
-  const tick = (label, about, checked, change) => {
-    const box = h('input', { type: 'checkbox', k: 'set' + label, onchange: e => change(e.target.checked) });
-    box.checked = checked;
-    return h('li', {}, h('label', { class: 'itemtext' }, box, h('span', {}, h('span', { class: 'title' }, label), h('span', { class: 'meta' }, about))));
-  };
-  return h('div', { class: 'page' }, h('div', { class: 'bar' }, h('h2', {}, 'Settings')),
-    h('section', { class: 'block' }, h('h3', {}, 'Your devices'),
-      h('p', {}, 'On your phone or another computer, open ', h('strong', { class: 'address' }, location.origin + location.pathname), ' and sign in. Use “Add to Home Screen” or “Install” in the browser menu to keep it like an app.')),
-    h('section', { class: 'block' }, h('h3', {}, 'Modules'), h('p', { class: 'meta' }, 'Switching one off hides it everywhere and keeps its data.'),
-      h('ul', { class: 'list' }, allModules().map(m => tick(m.name, m.about, !off[m.id], v => set('settings', { type: 'settings', off: { ...off, [m.id]: !v } }))))),
-    h('section', { class: 'block' }, h('h3', {}, 'Calendar'), h('ul', { class: 'list' }, tick('Start weeks on Sunday', '', !!settings().sunday, v => set('settings', { type: 'settings', sunday: v })))),
-    h('section', { class: 'block' }, h('h3', {}, 'Your data'),
-      h('p', { class: 'meta' }, 'Stored in your Supabase database, with a copy on this device so it works offline. Download a copy now and then as a backup.'),
-      h('div', { class: 'row' }, h('button', { onclick: download }, 'Download a copy'))),
-    h('section', { class: 'block' }, h('h3', {}, 'Account'), h('p', { class: 'meta' }, `Signed in as ${user()?.email || ''}`),
-      h('div', { class: 'row' }, ui.leaving
-        ? [h('p', { class: 'error' }, `${waiting()} unsynced ${waiting() === 1 ? 'change' : 'changes'} on this device will be lost.`), h('button', { class: 'danger', onclick: leave }, 'Sign out anyway'), h('button', { onclick: () => { ui.leaving = false; requestRender(); } }, 'Stay signed in')]
-        : h('button', { onclick: () => { if (waiting()) { ui.leaving = true; requestRender(); } else leave(); } }, 'Sign out'))));
-}
-function leave() { ui.leaving = false; ui.view = 'calendar'; signOut(); }
+function leave() { ui.leaving = false; ui.view = 'calendar'; lock(); signOut(); }
 
 function signInPage() {
   const email = h('input', { k: 'email', type: 'email', autocomplete: 'username', required: true });
@@ -123,6 +120,11 @@ const ICONS = {
   goals: 'M6 21V4M6 4h12l-3 4 3 4H6',
   shopping: 'M3 11h18a9 9 0 0 1-5 8H8a9 9 0 0 1-5-8zM9 3v4M14 3v4',
   insights: 'M5 20v-7M12 20V5M19 20v-10',
+  training: 'M4 9v6M7 6v12M17 6v12M20 9v6M7 12h10',
+  bao: 'M12 4c1 2 8 3 8 10 0 4-4 6-8 6s-8-2-8-6c0-7 7-8 8-10zM9 13v.5M15 13v.5M10.500 16c1 1 2 1 3 0',
+  photos: 'M4 6h16v13H4zM4 16l5-5 4 4 3-3 4 4M15.500 9.500v.1',
+  more: 'M5 12h.1M12 12h.1M19 12h.1',
+  settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
 };
 function icon(id) {
   if (!ICONS[id]) return null;
@@ -130,18 +132,22 @@ function icon(id) {
 }
 
 function app() {
+  applyLooks();
   if (link.state === 'setup') return setupPage();
   if (link.state === 'locked') return signInPage();
-  const views = enabled().filter(m => m.view && (!m.needs || has(m.needs)));
-  const view = views.find(m => m.id === ui.view);
-  const open = id => { ui.view = id; ui.edit = null; ui.leaving = false; requestRender(); scrollTo(0, 0); };
-  const tab = (id, name) => h('button', { 'aria-current': (view?.id || (ui.view === 'settings' ? 'settings' : 'calendar')) === id ? 'page' : null, onclick: () => open(id) }, icon(id), name);
-  const n = waiting();
-  const status = { online: n ? 'Saving…' : 'Synced', offline: n ? `Offline. ${n} ${n === 1 ? 'change' : 'changes'} saved here` : 'Offline', error: link.error }[link.state] || 'Connecting…';
+  const views = enabled().filter(m => m.view && (!m.needs || has(m.needs))), title = settings().title || 'Daybook';
+  if (!ui.started && link.state !== 'connecting') { ui.started = true; if (ui.view === 'calendar' && settings().start) ui.view = settings().start; }
+  document.title = title;
+  const view = views.find(m => m.id === ui.view), here = view?.id || (['settings', 'more'].includes(ui.view) ? ui.view : 'calendar');
+  const open = id => { ui.started = true; ui.view = id; ui.edit = null; ui.leaving = false; requestRender(); scrollTo(0, 0); };
+  const tab = (id, name, extra = '') => h('button', { class: extra, 'aria-current': here === id ? 'page' : null, onclick: () => open(id) }, icon(id), h('span', {}, name));
+  const n = waiting(), rest = views.slice(3);
+  const status = { online: n ? 'Saving…' : '', offline: n ? `Offline. ${n} ${n === 1 ? 'change' : 'changes'} saved here` : 'Offline', error: link.error }[link.state] ?? 'Connecting…';
+  const more = () => h('div', { class: 'page' }, h('div', { class: 'bar' }, h('h2', {}, 'More')), h('div', { class: 'moregrid' }, rest.map(m => h('button', { onclick: () => open(m.id) }, icon(m.id), h('strong', {}, moduleName(m)), h('span', { class: 'meta' }, m.about))), h('button', { onclick: () => open('settings') }, icon('settings'), h('strong', {}, 'Settings'), h('span', { class: 'meta' }, 'Themes, menu, words, targets and privacy.'))));
   return h('div', { class: 'shell' },
-    h('header', { class: 'top' }, h('h1', {}, 'Daybook'), h('nav', { 'aria-label': 'Main' }, tab('calendar', 'Calendar'), views.map(m => tab(m.id, m.name))),
-      h('div', { class: 'topend' }, h('span', { class: 'status ' + link.state, role: 'status' }, status), tab('settings', 'Settings'))),
-    h('main', {}, view ? view.view() : ui.view === 'settings' ? settingsPage() : calendarPage()));
+    h('header', { class: 'top' }, h('h1', {}, title), h('nav', { 'aria-label': 'Main' }, tab('calendar', 'Calendar'), views.map((m, i) => tab(m.id, moduleName(m), i > 2 ? 'wideonly' : '')), h('button', { class: 'phoneonly', 'aria-current': here === 'more' || here === 'settings' || rest.some(m => m.id === here) ? 'page' : null, onclick: () => open('more') }, icon('more'), h('span', {}, 'More'))),
+      h('div', { class: 'topend' }, h('span', { class: 'status ' + link.state, role: 'status' }, status), tab('settings', 'Settings', 'wideonly'))),
+    h('main', {}, view ? view.view() : here === 'settings' ? settingsPage(leave) : here === 'more' ? more() : calendarPage()));
 }
 
 mount(document.getElementById('app'), app);
