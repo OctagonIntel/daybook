@@ -188,11 +188,15 @@ export function toast(message, undo) {
 //   measures amounts per day (or null when unknown), for Insights to compare.
 //   insights things worth telling you: { text, weight } or { text, next: true, label, go | run }.
 //   actions  things other modules may ask it to do, through act('name', data).
-//   marks    what to show on a calendar day;  day: a section in the day panel;  view: its own page.
+//   marks    what to show on a calendar day;  view: its own page.
+//   day      a section in the day panel; brief: its one-line summary while folded; urgent: true to unfold it.
+//   report   (days) => { line, facts, chart, watch }, its chapter in Insights, or null when there is nothing to say.
 const modules = [];
 export const register = m => modules.push(m);
 export const allModules = () => modules;
-export const enabled = () => modules.filter(m => !(settings().off || {})[m.id]);
+const place = m => { const i = (settings().order || ['goals', 'shopping', 'insights', 'meals', 'training', 'bao', 'photos']).indexOf(m.id); return i < 0 ? 99 : i; };
+export const enabled = () => modules.filter(m => !(settings().off || {})[m.id]).sort((a, b) => place(a) - place(b));
+export const moduleName = m => (m.label ? m.label() : m.name);
 export const signals = () => enabled().flatMap(m => m.signals || []);
 export const measures = () => enabled().flatMap(m => m.measures || []);
 export const can = name => enabled().some(m => m.actions?.[name]);
