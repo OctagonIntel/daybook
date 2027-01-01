@@ -20,6 +20,7 @@ import './modules/room.js';
 import './modules/memories.js';
 import './modules/search.js';
 import './modules/cycle.js';
+import './modules/shared.js';
 import './pull.js';
 // To add a module: create modules/yours.js, call register({...}) in it, and import it here.
 
@@ -137,7 +138,7 @@ function calendarPage() {
     !year && h('div', { class: 'beneath' }, can('memory.card') && act('memory.card'), comingUp()));
 }
 
-async function leave() { ui.leaving = false; ui.view = 'calendar'; ui.chat = null; await turnOff(); signOut(); }
+async function leave() { ui.leaving = false; ui.view = 'calendar'; ui.chat = null; ui.sharecode = ui.sharedopen = ui.sharesaid = ''; await turnOff(); signOut(); }
 
 function signInPage() {
   const email = h('input', { k: 'email', type: 'email', autocomplete: 'username', required: true });
@@ -170,6 +171,7 @@ const ICONS = {
   study: 'M4 5c4-1 6 0 8 2 2-2 4-3 8-2v13c-4-1-6 0-8 2-2-2-4-3-8-2zM12 7v13',
   bao: 'M12 7c2 0 9 2.500 9 8 0 4-4 5-9 5s-9-1-9-5c0-5.500 7-8 9-8zM10.300 7.200C9.800 5 10.800 4 12 4s2.200 1 1.700 3.200M9 13.500v.6M15 13.500v.6M10.700 16q.7.8 1.300 0 .7.8 1.300 0',
   cycle: 'M19.500 9A8 8 0 1 0 20 12M20 4v5h-5M12 8.500c1.500 2 2.500 3.200 2.500 4.500a2.500 2.500 0 0 1-5 0c0-1.300 1-2.500 2.500-4.500z',
+  shared: 'M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM2.500 20a6.500 6.500 0 0 1 13 0M16 4.300a3.500 3.500 0 0 1 0 6.400M18 14.300a6.500 6.500 0 0 1 3.500 5.700',
   search: 'M10.500 4a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13zM15.300 15.300 20 20',
   more: 'M5 12h.1M12 12h.1M19 12h.1',
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',

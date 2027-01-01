@@ -1,9 +1,9 @@
 // One box that looks through notes, plans, meals, goals and the rest. It all happens on this device.
-import { register, all, get, h, ui, settle, fmt, monthStart, enabled, can, requestRender } from '../core.js';
+import { register, all, get, h, ui, settle, fmt, monthStart, enabled, can, act, requestRender } from '../core.js';
 import { findAll, pieces } from '../find-all.js';
 import { ratingOf, levelName } from './rating.js';
 
-const KIND = { note: 'Note', plan: 'Plan', meal: 'Meal', recipe: 'Library', goal: 'Goal', step: 'Goal step', drawing: 'Drawing', buy: 'To buy', food: 'Kitchen', win: 'Check-in', train: 'Training', memory: 'Bao knows' };
+const KIND = { note: 'Note', plan: 'Plan', meal: 'Meal', recipe: 'Library', goal: 'Goal', step: 'Goal step', drawing: 'Drawing', buy: 'To buy', food: 'Kitchen', win: 'Check-in', train: 'Training', memory: 'Bao knows', shared: 'Shared' };
 const has = id => enabled().some(m => m.id === id);
 const day = date => () => { ui.view = 'calendar'; ui.mode = 'month'; ui.date = date; ui.month = monthStart(date); };
 const page = (view, more) => () => { ui.view = view; more?.(); };
@@ -20,6 +20,7 @@ function docs() {
   if (has('goals')) { for (const g of all('journey')) add('goal', g.title, g.why, g.done || g.due, page('goals')); for (const g of all('goal')) add('goal', g.title, '', g.due, page('goals')); for (const s of all('step')) if (get(s.goal)) add('step', s.title, get(s.goal).title, s.done || s.date, page('goals')); }
   if (has('bao')) for (const d of all('drawing')) add('drawing', d.name, '', d.date, d.date ? day(d.date) : page('bao', () => { ui.baotab = 'wear'; }));
   if (has('shopping')) { for (const s of all('shop')) if (!s.cleared) add('buy', s.text, s.from, '', page('shopping', () => { ui.foodTab = 'buy'; })); for (const f of all('food')) add('food', f.name, '', '', page('shopping', () => { ui.foodTab = 'home'; })); }
+  if (can('shared.things')) for (const t of act('shared.things')) add('shared', t.title, t.body || t.entries.map(e => e.text).join(', '), '', page('shared', () => { ui.sharedopen = t.id; }));
   if (has('chat')) for (const c of all('checkin')) for (const t of [c.win, c.block]) add('win', t, '', c.date, day(c.date));
   if (has('training')) for (const w of all('workout')) if (w.note) add('train', w.note, w.kind, w.date, day(w.date));
   if (can('memory.list')) for (const f of all('fact')) add('memory', f.said, '', '', page('bao', () => { ui.baotab = 'memory'; }));

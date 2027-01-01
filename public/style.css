@@ -683,3 +683,12 @@ mark { background: color-mix(in srgb, var(--h4) 45%, transparent); color: inheri
 .cell.strip::after { top: 3px; bottom: auto; } .cell.strip { padding-top: 11px; } .cell.strip .dots { margin-bottom: 0; }
 @media (max-width: 860px) { .cell:not(.heat0)::before { height: 7px; } .cell { padding-bottom: 10px; } .cell.strip { padding-top: 9px; } .cell.strip::after { height: 4px; top: 2px; } }
 .cell:not(.heat0)::before { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ink) 30%, transparent); } .month:has(.strip) .cell { padding-top: 11px; } @media (max-width: 860px) { .month:has(.strip) .cell { padding-top: 9px; } }
+
+/* Shared with others */
+.faces { display: flex; gap: 6px; } .faces button { width: 64px; height: 60px; padding: 4px; background: none; } .faces button[aria-pressed=true] { background: var(--press); box-shadow: inset 0 0 0 2px var(--ink); } .faces .bao { width: 48px; }
+.face { width: 36px; flex: none; } .face .bao { width: 36px; display: block; } .named { display: flex; align-items: center; gap: 10px; }
+.shareme { display: grid; gap: 14px; max-width: 420px; margin-top: 16px; } .invites { display: grid; gap: 12px; margin: 16px 0 8px; } .invites .add input { flex: 1; min-width: 150px; }
+.codebox, .asks, .clash { background: var(--sheet); border-radius: 14px; padding: 16px; display: grid; gap: 10px; } .asks { grid-template-columns: auto 1fr; margin-bottom: 20px; } .asks .row { margin-top: 10px; }
+.code { font-size: 1.625rem; font-weight: 700; letter-spacing: .08em; font-variant-numeric: tabular-nums; user-select: all; }
+.words { display: grid; gap: 10px; } .sharedtitle { font-size: 1.25rem; font-weight: 650; } .theirs { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12em; overflow: auto; color: var(--soft); }
+.sharedpage .back { margin-left: -8px; margin-bottom: 8px; } .sharedpage .words + .meta { margin-top: 8px; } .sharedpage .list + .row { margin-top: 12px; }

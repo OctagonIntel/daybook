@@ -46,6 +46,9 @@ export function bao(mood = 'happy', extra, label, hold) {
   return svg('svg', { viewBox: '0 -14 100 114', class: 'bao ' + mood, role: 'img', 'aria-label': label || baoName() }, ...build(baoArt({ mood, hold, worn })));
 }
 
+// Someone else's picture: the same dumpling without your Bao's clothes.
+export const plainBao = mood => svg('svg', { viewBox: '0 -14 100 114', class: 'bao ' + mood, 'aria-hidden': 'true' }, ...build(baoArt({ mood, worn: [] })));
+
 // Bao saying something inside a page: an empty list, a question, a wait.
 export const baoSays = (text, mood = 'happy') => (act('bao.on') ? h('div', { class: 'baosays' }, bao(mood), h('p', { class: 'bubble' }, text)) : h('p', { class: 'lead' }, text));
 
