@@ -19,6 +19,7 @@ import './modules/insights.js';
 import './modules/room.js';
 import './modules/memories.js';
 import './modules/search.js';
+import './modules/cycle.js';
 import './pull.js';
 // To add a module: create modules/yours.js, call register({...}) in it, and import it here.
 
@@ -40,11 +41,11 @@ function arrows(e) {
 const monthView = () => [h('div', { class: 'names', 'aria-hidden': 'true' }, weekdays('short')), h('div', { class: 'sheets' }, monthGrid(ui.month))];
 function monthGrid(month) {
   return h('div', { class: 'month', onkeydown: arrows }, grid(month).map(d => {
-      const marks = enabled().flatMap(m => m.marks?.(d) || []);
+      const marks = enabled().flatMap(m => m.marks?.(d) || []), strip = enabled().map(m => m.strip?.(d)).find(Boolean);
       return h('button', {
-        class: `cell heat${heat(d)}` + (d.slice(0, 7) !== month.slice(0, 7) ? ' out' : '') + (d === today() ? ' now' : ''),
+        class: `cell heat${heat(d)}` + (d.slice(0, 7) !== month.slice(0, 7) ? ' out' : '') + (d === today() ? ' now' : '') + (strip ? ` strip ${strip.kind}` : ''),
         k: 'c' + d, tabindex: d === ui.date || (ui.date.slice(0, 7) !== month.slice(0, 7) && d === month) ? 0 : -1,
-        'aria-pressed': String(d === ui.date), 'aria-label': describe(d) + (marks.length ? `, ${marks.length} ${marks.length === 1 ? 'entry' : 'entries'}` : ''), onclick: () => pick(d),
+        'aria-pressed': String(d === ui.date), 'aria-label': describe(d) + (marks.length ? `, ${marks.length} ${marks.length === 1 ? 'entry' : 'entries'}` : '') + (strip ? `, ${strip.say}` : ''), onclick: () => pick(d),
       },
         h('span', { class: 'num' }, String(Number(d.slice(8)))),
         settings().titles && h('span', { class: 'titles' }, marks.slice(0, 3).map(m => h('span', { class: m.kind + (m.done ? ' did' : '') }, m.text)), marks.length > 3 && h('span', { class: 'extra' }, `+${marks.length - 3} more`)),
@@ -168,6 +169,7 @@ const ICONS = {
   training: 'M4 9v6M7 6v12M17 6v12M20 9v6M7 12h10',
   study: 'M4 5c4-1 6 0 8 2 2-2 4-3 8-2v13c-4-1-6 0-8 2-2-2-4-3-8-2zM12 7v13',
   bao: 'M12 7c2 0 9 2.500 9 8 0 4-4 5-9 5s-9-1-9-5c0-5.500 7-8 9-8zM10.300 7.200C9.800 5 10.800 4 12 4s2.200 1 1.700 3.200M9 13.500v.6M15 13.500v.6M10.700 16q.7.8 1.300 0 .7.8 1.300 0',
+  cycle: 'M19.500 9A8 8 0 1 0 20 12M20 4v5h-5M12 8.500c1.500 2 2.500 3.200 2.500 4.500a2.500 2.500 0 0 1-5 0c0-1.300 1-2.500 2.500-4.500z',
   search: 'M10.500 4a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13zM15.300 15.300 20 20',
   more: 'M5 12h.1M12 12h.1M19 12h.1',
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',

@@ -647,3 +647,15 @@ mark { background: color-mix(in srgb, var(--h4) 45%, transparent); color: inheri
 /* Privacy page, and restoring a copy. */
 .privacy { max-width: 640px; margin: 0 auto; padding: 24px 20px 60px; line-height: 1.55; } .privacy h1 { font-size: 1.625rem; margin: 18px 0 10px; } .privacy h2 { font-size: 1.125rem; margin: 28px 0 8px; } .privacy ul { padding-left: 1.2em; display: grid; gap: 10px; } .privacy a, .signin a, .group a { color: inherit; text-underline-offset: 3px; }
 .restoring { display: grid; gap: 10px; flex: 1 1 100%; }
+
+/* Cycle. The four phases always come with their name as well as a colour. */
+:root { --period: light-dark(#b8475c, #e0708a); --follicular: light-dark(#d09a1e, #c2952a); --ovulation: light-dark(#2a8558, #3f9e6f); --luteal: light-dark(#8b57ad, #a67ccf); }
+.cyclenow { display: flex; align-items: center; gap: 28px; flex-wrap: wrap; } .cyclenow > div:last-child { flex: 1 1 240px; display: grid; gap: 14px; }
+.ring { position: relative; width: 190px; flex: none; margin: 0 auto; } .ring svg { display: block; width: 100%; } .ring > div { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; } .ring strong { font-size: 1.75rem; line-height: 1.2; } .ring div span { color: var(--soft); font-size: .9375rem; }
+.ring circle { stroke: var(--press); } .ring .ph-period { stroke: var(--period); } .ring .ph-follicular { stroke: var(--follicular); } .ring .ph-ovulation { stroke: var(--ovulation); } .ring .ph-luteal, .ring .ph-late { stroke: var(--luteal); } .ring .ph-late { stroke-opacity: .5; } .ring .dot { fill: var(--ink); stroke: var(--ground); stroke-width: 4; }
+.cyclesay { display: grid; gap: 4px; } .cyclesay p { margin: 0; } .cyclesay .big { font-size: 1.1875rem; font-weight: 650; } .phasetip { max-width: 62ch; margin: 18px 0 0; }
+.stepday { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; } .stepday h3 { margin: 0; min-width: 9.5em; text-align: center; } .logpart h4 { margin: 0; } .cyclelog input[type=number] { width: 130px; } .cyclelog { max-width: 620px; }
+.cell.strip::after { content: ""; position: absolute; left: 6px; right: 6px; bottom: 3px; height: 5px; border-radius: 3px; background: var(--period); box-shadow: 0 0 0 1.5px var(--sheet); } .cell.strip.soon::after { background: repeating-linear-gradient(90deg, var(--period) 0 5px, var(--sheet) 5px 8px); } .cell.strip.fertile::after { background: var(--sheet) radial-gradient(circle, var(--ovulation) 2px, transparent 2.4px) 0 0 / 7px 5px; }
+.cell.strip .dots { margin-bottom: 6px; } .cell.strip .sticker { bottom: 10px; }
+.cycle .setting > select { width: auto; max-width: 100%; } .pastcycles li { flex-wrap: wrap; } .pastcycles .itemtext { flex: 1 1 100%; }
+.cycle .stack .setting { display: flex; font-size: 1rem; }
