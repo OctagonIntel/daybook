@@ -157,7 +157,7 @@ function signInPage() {
         requestRender();
       },
     }, h('label', {}, 'Email', email), h('label', {}, 'Password', password), h('button', { class: 'primary', disabled: !!ui.signing }, ui.signing ? 'Signing in…' : 'Sign in')),
-    ui.signError && h('p', { class: 'error', role: 'alert' }, ui.signError), h('p', { class: 'meta' }, h('a', { href: 'privacy.html' }, 'Privacy')));
+    ui.signError && h('p', { class: 'error', role: 'alert' }, ui.signError), h('p', { class: 'meta' }, 'By signing in you agree to the ', h('a', { href: 'terms.html' }, 'terms of use'), '. ', h('a', { href: 'privacy.html' }, 'Privacy')));
 }
 const setupPage = () => h('main', { class: 'signin' }, h('h1', {}, 'Almost ready'), h('p', {}, 'Daybook needs its database address. Follow the setup steps in README.md, then add the two values to public/js/config.js.'));
 

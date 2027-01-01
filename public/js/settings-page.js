@@ -75,6 +75,6 @@ export function settingsPage(leave) {
       h('details', { open: ui.open.bin, ontoggle: e => { ui.open.bin = e.target.open; } }, h('summary', {}, 'Recently deleted'), binPage()),
       h('p', {}, 'To use another device, open ', h('strong', { class: 'address' }, location.origin + location.pathname), ' there and sign in.'),
       h('div', { class: 'setting' }, h('div', {}, h('span', {}, 'Lost a phone, or used a shared computer?'), h('span', { class: 'meta' }, 'Signs out everywhere but here. They lose access within an hour, and Daybook clears its copy the next time it opens there with a connection.')), h('button', { disabled: !!ui.ending, onclick: endOthers }, 'Sign out others')),
-      h('p', {}, h('a', { href: 'privacy.html' }, 'What is stored, and who can see it')),
+      h('p', {}, h('a', { href: 'privacy.html' }, 'Privacy'), ' · ', h('a', { href: 'terms.html' }, 'Terms of use')),
       h('div', { class: 'row' }, ui.leaving ? [h('p', { class: 'error' }, `${waiting()} unsynced ${waiting() === 1 ? 'change' : 'changes'} on this device will be lost.`), h('button', { class: 'danger', onclick: leave }, 'Sign out anyway'), h('button', { onclick: () => { ui.leaving = false; requestRender(); } }, 'Stay signed in')] : h('button', { onclick: () => { if (waiting()) { ui.leaving = true; requestRender(); } else leave(); } }, 'Sign out'))]));
 }
