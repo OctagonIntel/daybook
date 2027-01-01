@@ -1,16 +1,16 @@
 :root {
   color-scheme: light dark;
-  --ground: #f3f2f1; --sheet: #ffffff; --ink: #1d1a18; --soft: #665f5a; --line: #dbd7d3; --press: #e7e4e1;
-  --act: #1d1a18; --act-ink: #ffffff; --danger: #a5301c; --met: #1f7a4d;
-  /* Day ratings, embers to flame. Colour is kept for ratings so they stand out. */
-  --h1: #5b3b52; --h2: #96475a; --h3: #d0654f; --h4: #f0994f; --h5: #fbd36b;
+  --ground: #f6f3f0; --sheet: #fdfcfb; --ink: #2b2622; --soft: #645b53; --line: #dfd7d0; --press: #ece6e1;
+  --act: #9a5f4c; --act-ink: #ffffff; --danger: #9c4636; --met: #3d7657;
+  /* Day ratings, Rough to Great. Colour is kept for ratings so they stand out. */
+  --h1: #54485a; --h2: #8a6674; --h3: #b98479; --h4: #d9ab85; --h5: #eccf98;
   --on1: #fff; --on2: #fff; --on3: #1d1a18; --on4: #1d1a18; --on5: #1d1a18;
   --r: 8px; --card: 14px; --gap: 1; /* looks.js replaces all of these with the chosen theme */
   font: 16px/1.5 var(--font, "Segoe UI Variable Text", "Avenir Next", "Segoe UI", Roboto, system-ui, sans-serif);
   color: var(--ink); background: var(--ground);
 }
 @media (prefers-color-scheme: dark) {
-  :root { --ground: #131211; --sheet: #1e1c1b; --ink: #f3efec; --soft: #aaa19b; --line: #3a3633; --press: #2b2826; --act: #f3efec; --act-ink: #1d1a18; --danger: #ff9d87; --met: #5fbf8a; }
+  :root { --ground: #171412; --sheet: #211d1b; --ink: #efeae5; --soft: #aca39c; --line: #3c3632; --press: #2d2825; --act: #b98672; --act-ink: #1d1a18; --danger: #eda292; --met: #86bb9b; }
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -360,10 +360,11 @@ table.full th[scope=row] { width: 56px; vertical-align: top; text-align: left; }
 .setting > div:first-child { flex: 1 1 180px; } .setting > div:first-child > span { display: block; }
 .setting > input:not([type=checkbox]), .setting > select { width: 170px; }
 .setting .switch button { padding: 0 11px; }
-.themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; }
+.themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(146px, 1fr)); gap: 12px; }
 .themes button { padding: 10px; display: grid; gap: 8px; text-align: left; border-radius: var(--card); }
 .themes button[aria-pressed=true] { outline: 2px solid var(--act); outline-offset: -1px; font-weight: 600; }
-.ribbon { display: flex; height: 30px; border-radius: 6px; overflow: hidden; } .ribbon i { flex: 1; background: var(--c); }
+.themes button { align-content: start; } .themes .meta { white-space: normal; } .themename { font-weight: 600; margin-bottom: -6px; }
+.mock { display: grid; gap: 8px; padding: 10px; border-radius: 9px; background: var(--ground); } .mock span { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; } .mock i { height: 20px; border-radius: 4px; background: var(--c, var(--sheet)); } .mock b { width: 45%; height: 9px; border-radius: 5px; background: var(--act); }
 .mixer { display: grid; gap: 12px; } .mixer label { display: grid; gap: 2px; font-size: .875rem; } input[type=range] { padding: 0; accent-color: var(--act); }
 .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 10px; }
 .swatch { display: grid; gap: 4px; font-size: .8125rem; } input[type=color] { padding: 3px; height: 44px; cursor: pointer; }
@@ -556,7 +557,7 @@ button.itemtext { border-radius: var(--r); font-weight: 400; } button.itemtext .
 .bun { width: 72px; } .bun.secret { color: var(--press); } .unknown strong { color: var(--soft); }
 
 /* talking to Bao */
-.chat { display: grid; gap: 10px; } .chatbao { justify-self: center; } .chatbao .bao { width: 92px; }
+.chat { display: grid; gap: 10px; } .chatbao { justify-self: center; } .chatbao .bao { width: 124px; }
 .chatlog { max-height: min(56vh, 560px); min-height: 220px; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 8px; padding: 4px 2px 8px; }
 .chatlog > :first-child { margin-top: auto; }
 .chatlog p { white-space: pre-line; width: fit-content; max-width: min(84%, 56ch); padding: 10px 16px; border-radius: 18px 18px 18px 4px; background: var(--press); overflow-wrap: anywhere; text-wrap: pretty; }
@@ -575,3 +576,12 @@ a.button { display: inline-flex; align-items: center; min-height: 44px; padding:
 }
 @keyframes waft { 0% { transform: translateY(6px); } 50% { transform: translateY(-3px); } 100% { transform: translateY(6px); } }
 
+/* One line to tell Bao something, and the day you picked straight under the calendar. */
+.tell { margin-bottom: 14px; } .tell form { display: flex; gap: 8px; max-width: 560px; } .tell input { border-radius: 22px; padding: 7px 16px; background: var(--sheet); } .tell form button { flex: none; width: 44px; border-radius: 22px; padding: 0; }
+.told { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; max-width: 560px; margin-top: 8px; padding: 10px 8px 12px 16px; border-radius: 4px 18px 18px 18px; background: var(--press); } .told p { flex: 1; min-width: 0; padding-top: 6px; white-space: pre-line; overflow-wrap: anywhere; text-wrap: pretty; } .told .chips { flex-basis: 100%; margin: 0; }
+.calendar { grid-template-rows: auto 1fr; } .calendar > .day { grid-row: 1 / span 2; grid-column: 2; } .calendar > .coming { grid-column: 1; margin-top: 0; }
+.month, .year { touch-action: pan-y; }
+@media (max-width: 860px) {
+  .calendar > .day, .calendar > .coming { grid-row: auto; grid-column: 1; }
+  .calendar .bar { flex-wrap: nowrap; gap: 6px; } .stepmonth h2 { font-size: 1.1875rem; white-space: nowrap; } .calendar .bar .switch button { padding: 0 11px; }
+}

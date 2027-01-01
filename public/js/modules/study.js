@@ -2,6 +2,7 @@
 import { register, all, on, get, set, newId, remove, h, svg, ui, settings, today, addDays, range, weekStart, fmt, toast, act, can, requestRender } from '../core.js';
 import { columns, tile } from './chart.js';
 import { bao, baoName } from './bao.js';
+import { GLASSES } from '../bao-art.js';
 import { journeys, stepsOf } from './journeys.js';
 import { fresh, counted, leave, back, decide, pause, resume, wake, bake, BUNS, length } from './study-clock.js';
 
@@ -34,7 +35,7 @@ export function check() {
 async function tell() {
   if (globalThis.Notification?.permission !== 'granted') return;
   const reg = await navigator.serviceWorker?.ready;
-  reg?.showNotification(`${baoName()} stopped the clock`, { body: 'Come back when you’re ready. The steamer is still warm.', tag: 'wander', icon: 'icon-192.png', data: { view: 'study' } });
+  reg?.showNotification(`${baoName()} stopped the clock`, { body: 'Come back when you’re ready. The steamer is still warm.', tag: 'wander', icon: 'notes/wander.png', badge: 'notes/badge.png', data: { view: 'study' } });
 }
 if (now) keep(wake(now));
 for (const e of ['visibilitychange', 'blur', 'focus', 'pagehide']) (e === 'visibilitychange' ? document : window).addEventListener(e, () => setTimeout(check, e === 'blur' ? 150 : 0));
@@ -70,7 +71,6 @@ export const bun = (b, hidden) => svg('svg', { viewBox: '0 0 60 50', class: 'bun
   svg('path', { d: 'M30 8c13 2 24 13 24 24 0 9-10 12-24 12S6 41 6 32C6 21 17 10 30 8z', fill: hidden ? 'currentColor' : b.dough }),
   !hidden && svg('path', { d: 'M30 9c-2 5-6 8-11 10M30 9v11M30 9c2 5 6 8 11 10', fill: 'none', stroke: b.top, 'stroke-width': 2.4, 'stroke-linecap': 'round' }),
   !hidden && svg('circle', { cx: 30, cy: 9, r: 3.2, fill: b.top }));
-const GLASSES = { where: 'face', art: [['circle', { cx: 39, cy: 53, r: 7.5, fill: '#fff', 'fill-opacity': 0.25, stroke: '#4a3026', 'stroke-width': 2.2 }], ['circle', { cx: 61, cy: 53, r: 7.5, fill: '#fff', 'fill-opacity': 0.25, stroke: '#4a3026', 'stroke-width': 2.2 }], ['path', { d: 'M46.500 52h7', stroke: '#4a3026', 'stroke-width': 2.2 }]] };
 const steamer = (share, open) => svg('svg', { viewBox: '0 0 120 96', class: 'steamer' + (open ? ' on' : ''), 'aria-hidden': 'true' },
   ...[40, 60, 80].map(x => svg('path', { class: 'steam', d: `M${x} 30c-5-7 5-10 0-18`, fill: 'none', stroke: 'currentColor', 'stroke-width': 3, 'stroke-linecap': 'round' })),
   svg('path', { d: 'M18 46c4-12 22-16 42-16s38 4 42 16z', fill: '#d9a55f' }), svg('path', { d: 'M55 30h10v-5H55z', fill: '#a9683b' }),
