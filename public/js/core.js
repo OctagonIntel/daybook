@@ -1,0 +1,193 @@
+// Shared services every module uses: dates, storage + sync, DOM helper, module registry.
+
+import * as cloud from './cloud.js';
+
+// ---------- dates ('YYYY-MM-DD' strings throughout) ----------
+const utc = s => new Date(s + 'T00:00:00Z');
+const str = d => d.toISOString().slice(0, 10);
+export const today = () => {
+  const d = new Date();
+  return str(new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())));
+};
+export const addDays = (s, n) => { const d = utc(s); d.setUTCDate(d.getUTCDate() + n); return str(d); };
+export const weekday = s => utc(s).getUTCDay();
+export const fmt = (s, opts) => utc(s).toLocaleDateString(undefined, { ...opts, timeZone: 'UTC' });
+export const daysBetween = (a, b) => Math.round((utc(b) - utc(a)) / 864e5);
+export const range = (a, b) => Array.from({ length: Math.max(0, daysBetween(a, b) + 1) }, (_, i) => addDays(a, i));
+export const weekStart = s => addDays(s, -((weekday(s) - (settings().sunday ? 0 : 1) + 7) % 7));
+export const monthStart = s => s.slice(0, 8) + '01';
+export const addMonths = (s, n) => { const d = utc(monthStart(s)); d.setUTCMonth(d.getUTCMonth() + n); return str(d); };
+export const monthEnd = s => addDays(addMonths(s, 1), -1);
+
+// ---------- store ----------
+const KEY = 'daybook';
+const blank = () => ({ owner: '', rev: 0, records: {}, outbox: [] });
+let local;
+try { local = { ...blank(), ...JSON.parse(localStorage.getItem(KEY)) }; } catch { local = blank(); }
+let version = 0;
+let index = null;
+
+function persist() {
+  try { localStorage.setItem(KEY, JSON.stringify(local)); } catch { /* storage full or blocked: still syncs while open */ }
+}
+function patchLocal({ id, patch }) { local.records[id] = { ...(local.records[id] || { id }), ...patch }; }
+function changed() { version++; index = null; persist(); requestRender(); }
+
+function build() {
+  index = { type: {}, date: {} };
+  for (const r of Object.values(local.records)) {
+    if (r.deleted) continue;
+    (index.type[r.type] ||= []).push(r);
+    if (r.date) (index.date[r.type + r.date] ||= []).push(r);
+  }
+  return index;
+}
+export const all = type => (index || build()).type[type] || [];
+export const on = (type, date) => (index || build()).date[type + date] || [];
+export const get = id => { const r = local.records[id]; return r && !r.deleted ? r : undefined; };
+export const getAny = id => local.records[id];
+export const settings = () => get('settings') || {};
+
+export function put(...ops) {
+  for (const op of ops) { patchLocal(op); local.outbox.push(op); }
+  changed();
+  sync();
+}
+export const set = (id, patch) => put({ id, patch });
+export const newId = type => type + ':' + [...crypto.getRandomValues(new Uint8Array(10))].map(b => b.toString(16).padStart(2, '0')).join('');
+
+export function remove(ids, message) {
+  put(...ids.map(id => ({ id, patch: { deleted: true } })));
+  toast(message, () => put(...ids.map(id => ({ id, patch: { deleted: false } }))));
+}
+
+// ---------- sync ----------
+export const link = { state: 'connecting', error: '' }; // setup | locked | connecting | online | offline | error
+let busy = false, again = false;
+function setLink(state, error = '') {
+  if (link.state === state && link.error === error) return;
+  Object.assign(link, { state, error });
+  requestRender();
+}
+export async function sync() {
+  if (!cloud.configured) return setLink('setup');
+  if (!cloud.user()) return setLink('locked');
+  if (busy) { again = true; return; }
+  busy = true;
+  const owner = cloud.user().id;
+  // A different person signed in on this device: never mix their data.
+  if (local.owner !== owner) { if (local.owner) local = blank(); local.owner = owner; changed(); }
+  try {
+    do {
+      again = false;
+      while (local.outbox.length) {
+        const ops = local.outbox.slice(0, 500);
+        await cloud.push(ops);
+        if (local.owner !== owner) return;
+        local.outbox.splice(0, ops.length);
+        persist();
+      }
+      const rows = await cloud.pull(local.rev);
+      if (local.owner !== owner) return;
+      if (rows.length) {
+        for (const r of rows) local.records[r.id] = { ...r.data, id: r.id };
+        local.outbox.forEach(patchLocal); // changes made while we were waiting still win on this screen
+        local.rev = rows.at(-1).rev;
+        changed();
+      }
+    } while (again);
+    setLink('online');
+  } catch (e) {
+    if (e.signedOut) setLink('locked');
+    else if (!e.status || e.status >= 500) setLink('offline');
+    else setLink('error', e.code === 'PGRST202' || e.code === 'PGRST205' ? 'The database isn’t set up yet. Run supabase/setup.sql in Supabase.' : e.message);
+  } finally { busy = false; }
+}
+export async function signOut() {
+  await cloud.signOut();
+  local = blank();
+  changed();
+  setLink('locked');
+}
+setInterval(() => { if (!document.hidden && ['online', 'offline', 'error'].includes(link.state)) sync(); }, 10000);
+addEventListener('online', sync);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+export const waiting = () => local.outbox.length;
+export const exportData = () => JSON.stringify({ exported: new Date().toISOString(), records: Object.values(local.records) }, null, 1);
+
+// ---------- DOM ----------
+export function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (k === 'k') el.dataset.k = v;
+    else if (k === 'vars') for (const [n, x] of Object.entries(v)) el.style.setProperty('--' + n, x);
+    else if (k === 'value' && tag !== 'option') el._value = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  el.append(...kids.flat(Infinity).filter(x => x !== null && x !== undefined && x !== false));
+  if ('_value' in el) { el.value = el._value; }
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) el._initial = el.value;
+  return el;
+}
+export const ui = { view: 'calendar', mode: 'month', date: today(), month: monthStart(today()), edit: null, open: {} };
+
+let root, renderApp, queued = false, pressing = false;
+// A redraw between pointer-down and click would swallow the click, so wait it out.
+addEventListener('pointerdown', () => { pressing = true; }, true);
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => setTimeout(() => { pressing = false; if (queued) { queued = false; requestRender(); } }, 30), true);
+
+export function mount(el, fn) { root = el; renderApp = fn; render(); }
+export function requestRender() {
+  if (queued || !root) return;
+  queued = true;
+  setTimeout(() => { if (pressing) return; queued = false; render(); }, 0);
+}
+const keyOf = el => el.dataset.k || el.tagName + (el.getAttribute('aria-label') || el.textContent);
+function render() {
+  // Keep half-typed text, focus and cursor when data arrives from another device.
+  const drafts = new Map();
+  for (const el of root.querySelectorAll('input[data-k],textarea[data-k],select[data-k]')) if (el.type !== 'checkbox' && el.value !== el._initial) drafts.set(el.dataset.k, el.value);
+  const a = document.activeElement;
+  const focus = a && root.contains(a) ? { key: keyOf(a), s: a.selectionStart, e: a.selectionEnd } : null;
+  root.replaceChildren(renderApp());
+  for (const el of root.querySelectorAll('[data-k]')) if (drafts.has(el.dataset.k)) el.value = drafts.get(el.dataset.k);
+  if (focus) {
+    const el = [...root.querySelectorAll('button,input,textarea,select,a')].find(x => keyOf(x) === focus.key);
+    if (el) {
+      el.focus({ preventScroll: true });
+      if (typeof focus.s === 'number') try { el.setSelectionRange(focus.s, focus.e); } catch { /* not a text field */ }
+    }
+  }
+}
+// Mark a field as committed so its text isn't carried over as a draft.
+export const settle = (...els) => els.forEach(el => { el._initial = el.value; });
+
+let toastTimer;
+export function toast(message, undo) {
+  const box = document.getElementById('toast');
+  const hide = () => { box.replaceChildren(); box.hidden = true; };
+  clearTimeout(toastTimer);
+  box.replaceChildren(h('span', {}, message));
+  if (undo) box.append(h('button', { onclick: () => { undo(); hide(); } }, 'Undo'));
+  box.hidden = false;
+  toastTimer = setTimeout(hide, 6000);
+}
+
+// ---------- modules ----------
+// A module may offer:
+//   signals  things it can count per day. Goals and Insights can use any of them.
+//   actions  things other modules may ask it to do, through act('name', data).
+//   marks    what to show on a calendar day;  day: a section in the day panel;  view: its own page.
+const modules = [];
+export const register = m => modules.push(m);
+export const allModules = () => modules;
+export const enabled = () => modules.filter(m => !(settings().off || {})[m.id]);
+export const signals = () => enabled().flatMap(m => m.signals || []);
+export const can = name => enabled().some(m => m.actions?.[name]);
+export function act(name, data) {
+  const m = enabled().find(x => x.actions?.[name]);
+  return m ? m.actions[name](data) : undefined;
+}
