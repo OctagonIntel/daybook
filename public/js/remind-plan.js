@@ -32,3 +32,6 @@ export function schedule({ today, now, saved, what, days = 30 }) {
   }
   return out.sort((a, b) => a.at.localeCompare(b.at)).slice(0, 200);
 }
+// The same notification without saying what it is about.
+const VAGUE = { plan: 'Something you planned is coming up', morning: 'Your list for today is ready', step: 'A goal step is close' };
+export const discreet = n => { const say = VAGUE[n.id.split(':')[0]]; return say ? { ...n, title: 'Daybook', body: say } : n; };

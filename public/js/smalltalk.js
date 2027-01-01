@@ -29,6 +29,12 @@ export const TOPICS = [
     { q: 'What should I be when I grow up?', picks: [['A bigger dumpling', 'Ambitious. I’ll need a bigger basket.'], ['A detective', 'The case of the missing sock. I suspect the other sock.'], ['Exactly this', 'I’m going to need a moment.']], any: ['I’ll put it on my vision board. It’s a napkin.'] },
   ] },
 ];
+// Jokes by kind, so he can learn which ones land. The silly ones are in talk.js.
+export const JOKES = {
+  food: ['I asked the soup how it was feeling. Lukewarm.', 'The rice cooker and I had a falling out. It let off steam, I let it go.', 'Never trust a spring roll. They always have something wrapped up.', 'The toast and the jam are seeing each other. It’s getting sticky.'],
+  work: ['I applied for a desk job. They said I was too soft. I said that’s why I need the chair.', 'My last meeting could have been a bun.', 'I put “good under pressure” on my CV. It’s true. I’ve been in a steamer.', 'I work from home. I also am home, if you’re a cabbage.'],
+  animals: ['I met a snail who was running late. We both took it slowly.', 'What does a cat say when it finds me on the counter? Nothing. It just pushes.', 'Geese fly in a V because nobody dares suggest another letter.', 'A duck walked into a dumpling shop and quacked up. I’m sorry. I’m not sorry.'],
+};
 export const GAMES = { rock: 'Paper', paper: 'Scissors', scissors: 'Rock' }; // what beats each
 export const MORE = ['Another?', 'Keep going?', 'I have more where that came from.'];
 

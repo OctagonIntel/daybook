@@ -630,3 +630,20 @@ blockquote { margin: 0; font-style: italic; font-size: 1.0625rem; white-space: p
 .cell.heat0 { background: var(--blank); } .cell.heat0:not(.now) .num { font-weight: 500; }
 .cell.out:not(.heat0), .cell.out:not(.heat0):hover { background: color-mix(in srgb, var(--h) 26%, var(--blank)); box-shadow: none; }
 .cell.out:hover { box-shadow: inset 0 0 0 2px var(--soft); }
+
+/* Library, plan my week and search. */
+.topend .looking { padding: 0 10px; min-width: 44px; } .topend .looking svg { display: block; width: 21px; height: 21px; }
+.recipeform { display: grid; gap: 14px; } .recipeform label, .recipeform .two { display: grid; gap: 5px; font-size: .9375rem; } .recipeform .two { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; } .recipeform :is(input, select, textarea) { width: 100%; }
+.recipe { display: grid; gap: 10px; } .recipe > button.quiet { justify-self: start; margin-left: -10px; } .recipe h3 { font-size: 1.375rem; text-wrap: balance; } .recipe h4 { margin: 10px 0 0; } .recipe .bar { margin: 8px 0 0; }
+.ingr { list-style: none; padding: 0; margin: 0; } .ingr li { padding: 7px 0; border-bottom: 1px solid var(--line); } .ingr .here .meta { color: var(--met); margin-left: 6px; }
+.method { margin: 0; padding-left: 1.4em; display: grid; gap: 10px; line-height: 1.5; } .method li::marker { color: var(--soft); font-weight: 600; }
+.warn { background: var(--press); border-radius: var(--r); padding: 10px 12px; font-size: .9375rem; }
+.library .ready, .weekplan .ready { color: var(--met); font-weight: 600; } .weekplan { flex: 1 1 100%; margin: 0; } .weekplan li { flex-wrap: wrap; } .weekplan .itemtext { flex: 1 1 150px; cursor: auto; } .weekplan > .row { margin-top: 14px; }
+.searchpage > input { width: 100%; margin-top: 12px; } .results .title { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+mark { background: color-mix(in srgb, var(--h4) 45%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
+.library > .block, .knows > .block { margin-top: calc(28px * var(--gap)); } .library > .list { margin-top: 8px; }
+@media (max-width: 860px) { .chatlog { max-height: max(180px, calc(100dvh - 404px)); } } /* the box you type in stays on the screen */
+
+/* Privacy page, and restoring a copy. */
+.privacy { max-width: 640px; margin: 0 auto; padding: 24px 20px 60px; line-height: 1.55; } .privacy h1 { font-size: 1.625rem; margin: 18px 0 10px; } .privacy h2 { font-size: 1.125rem; margin: 28px 0 8px; } .privacy ul { padding-left: 1.2em; display: grid; gap: 10px; } .privacy a, .signin a, .group a { color: inherit; text-underline-offset: 3px; }
+.restoring { display: grid; gap: 10px; flex: 1 1 100%; }

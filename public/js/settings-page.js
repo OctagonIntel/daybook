@@ -1,9 +1,10 @@
 // Settings: looks, menu, calendar, modules, privacy, data and account.
-import { h, ui, settings, set, allModules, enabled, moduleName, counting, waiting, exportData, today, requestRender } from './core.js';
+import { h, ui, settings, set, allModules, enabled, moduleName, counting, waiting, exportData, today, toast, requestRender } from './core.js';
 import { THEMES, theme, paper, isDark } from './looks.js';
 import { heatOf } from './blend.js';
 import { reminderSettings } from './reminders.js';
-import { user } from './cloud.js';
+import { user, signOutOthers } from './cloud.js';
+import { restoreRow, binPage } from './bin.js';
 import { LEVELS } from './modules/rating.js';
 import { bao, baoName } from './modules/bao.js';
 
@@ -35,11 +36,16 @@ function looks() {
   ];
 }
 function menu() {
-  const list = enabled().filter(m => m.view), ids = list.map(m => m.id), all = allModules().map(m => m.id);
+  const list = enabled().filter(m => m.view && !m.corner), ids = list.map(m => m.id), all = allModules().map(m => m.id);
   const move = (i, n) => { const next = [...ids]; [next[i], next[i + n]] = [next[i + n], next[i]]; save({ order: [...next, ...all.filter(x => !next.includes(x))] }); };
   return [h('p', { class: 'meta' }, 'On a phone the first three sit beside Calendar, and the rest are under More.'),
     h('ol', { class: 'list' }, list.map((m, i) => h('li', {}, h('span', { class: 'itemtext' }, moduleName(m)), h('button', { disabled: !i, 'aria-label': `Move ${moduleName(m)} up`, onclick: () => move(i, -1) }, '↑'), h('button', { disabled: i === list.length - 1, 'aria-label': `Move ${moduleName(m)} down`, onclick: () => move(i, 1) }, '↓')))),
     h('label', { class: 'setting' }, h('div', {}, 'Open the app on'), h('select', { k: 'setstart', value: settings().start || 'calendar', onchange: e => save({ start: e.target.value }) }, h('option', { value: 'calendar' }, 'Calendar'), list.map(m => h('option', { value: m.id }, moduleName(m)))))];
+}
+async function endOthers() {
+  ui.ending = true; requestRender();
+  try { await signOutOthers(); toast('Your other devices are signed out'); } catch (e) { toast(e.status ? e.message : 'That needs a connection. Try again when you’re online.'); }
+  ui.ending = false; requestRender();
 }
 function download() {
   const a = h('a', { href: URL.createObjectURL(new Blob([exportData()], { type: 'application/json' })), download: `daybook-${today()}.json` });
@@ -65,7 +71,10 @@ export function settingsPage(leave) {
     group('targets', 'Targets', 'What you’re aiming for', () => [h('label', { class: 'setting' }, h('div', {}, h('span', {}, 'Study a week, in hours')), h('input', { k: 'setstudy', type: 'number', min: 0, max: 80, step: 0.5, placeholder: 'None', value: s.studyAim ? s.studyAim / 60 : '', onchange: e => save({ studyAim: Math.round((Number(e.target.value) || 0) * 60) }) })), s.nokcal || off.shopping ? null : field('kcal a day', 'kcal', { type: 'number', min: 0, max: 20000, step: 50, placeholder: 'None' }, '', true), s.nokcal || off.shopping ? null : field('Protein a day, in grams', 'protein', { type: 'number', min: 0, max: 1000, placeholder: 'None' }, '', true), field('Training points a day', 'trainAim', { type: 'number', min: 1, max: 500, placeholder: '10' }, '30 solid minutes is 9 points', true)]),
     group('rewards', `${baoName()} and rewards`, 'Company and celebrations', () => [h('div', { class: 'small-bao' }, bao('happy')), choice(`${baoName()} around the app`, 'pal', [['on', 'Lively'], ['still', 'Quiet'], ['off', 'Away']], 'on', 'Quiet keeps still and only talks when tapped.'), toggle('Celebrate when I finish something', !s.quiet, v => save({ quiet: !v }), 'Off shows a small message instead.')]),
     group('data', 'Data and account', user()?.email || '', () => [
-      h('p', { class: 'meta' }, 'Everything is stored in your own Supabase database, with a copy on this device so it works offline.'), h('div', { class: 'row' }, h('button', { onclick: download }, 'Download a copy')),
+      h('p', { class: 'meta' }, 'Everything is stored in your own Supabase database, with a copy on this device so it works offline.'), h('div', { class: 'row' }, h('button', { onclick: download }, 'Download a copy'), restoreRow()), h('p', { class: 'meta' }, 'The copy is a plain file with everything in it, so keep it somewhere private.'),
+      h('details', { open: ui.open.bin, ontoggle: e => { ui.open.bin = e.target.open; } }, h('summary', {}, 'Recently deleted'), binPage()),
       h('p', {}, 'To use another device, open ', h('strong', { class: 'address' }, location.origin + location.pathname), ' there and sign in.'),
+      h('div', { class: 'setting' }, h('div', {}, h('span', {}, 'Lost a phone, or used a shared computer?'), h('span', { class: 'meta' }, 'Signs out everywhere but here. They lose access within an hour, and Daybook clears its copy the next time it opens there with a connection.')), h('button', { disabled: !!ui.ending, onclick: endOthers }, 'Sign out others')),
+      h('p', {}, h('a', { href: 'privacy.html' }, 'What is stored, and who can see it')),
       h('div', { class: 'row' }, ui.leaving ? [h('p', { class: 'error' }, `${waiting()} unsynced ${waiting() === 1 ? 'change' : 'changes'} on this device will be lost.`), h('button', { class: 'danger', onclick: leave }, 'Sign out anyway'), h('button', { onclick: () => { ui.leaving = false; requestRender(); } }, 'Stay signed in')] : h('button', { onclick: () => { if (waiting()) { ui.leaving = true; requestRender(); } else leave(); } }, 'Sign out'))]));
 }
