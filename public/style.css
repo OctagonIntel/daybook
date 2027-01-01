@@ -663,3 +663,23 @@ mark { background: color-mix(in srgb, var(--h4) 45%, transparent); color: inheri
 /* Sleep under the rating, and the one-question page. */
 .sleeptimes { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; flex: 1 1 100%; } .sleeptimes label { display: grid; gap: 4px; font-size: .8125rem; color: var(--soft); } .sleeptimes input { width: 120px; } .stick { align-items: center; }
 .quickrate { display: grid; gap: 14px; justify-items: center; text-align: center; max-width: 460px; margin: 0 auto; padding-top: 4vh; } .quickrate h2, .quickrate > p { margin: 0; } .quickrate .scale { width: 100%; } .quickrate .scale button { min-height: 84px; } .quickrate .row, .quickrate .sleeptimes { justify-content: center; }
+
+/* The cycle's own calendar. Filled is logged, outlined is expected, so it never relies on colour alone. */
+.cyclecal { max-width: 460px; } .cyclecal .stepmonth { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; } .cyclecal .stepmonth h3 { margin: 0; min-width: 9.5em; text-align: center; }
+.cyclegrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px 0; justify-items: center; } .cyclegrid.names { color: var(--soft); font-size: .8125rem; margin-bottom: 4px; }
+.cyclegrid button { position: relative; width: 42px; max-width: 100%; aspect-ratio: 1; min-height: 0; padding: 0; display: grid; place-items: center; border: 2px solid transparent; border-radius: 50%; background: none; font-variant-numeric: tabular-nums; } .cyclegrid button:hover { background: var(--press); }
+.cyclegrid .fertile, .cyclekey .fertile::before { background: color-mix(in srgb, var(--ovulation) 24%, transparent); } .cyclegrid .ov, .cyclekey .ov::before { border: 2px solid var(--ovulation); } .cyclegrid .due, .cyclekey .due::before { border: 2px dashed var(--period); } .cyclegrid .bled, .cyclegrid .bled:hover, .cyclekey .bled::before { background: var(--period); color: light-dark(#fff, #1d1a18); font-weight: 650; }
+.cyclegrid .now { font-weight: 800; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 2px; } .cyclecal:not(.painting) .cyclegrid [aria-pressed=true] { outline: 2px solid var(--ink); outline-offset: 1px; } .cyclegrid i { position: absolute; bottom: 4px; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .75; }
+.cyclekey { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 12px 0; font-size: .8125rem; color: var(--soft); } .cyclekey span { display: inline-flex; align-items: center; gap: 6px; } .cyclekey span::before { content: ""; width: 14px; height: 14px; border-radius: 50%; }
+.learning { margin-top: 20px; max-width: 62ch; display: grid; gap: 6px; } .learning p { margin: 0; } .learning .steps { display: flex; gap: 5px; } .learning .steps i { width: 30px; height: 7px; border-radius: 4px; background: var(--press); box-shadow: inset 0 0 0 1px var(--line); } .learning .steps .on { background: var(--act); box-shadow: none; }
+/* Nothing floats over something you might want to tap. */
+.tuck .palbody, .tuck .palbody:hover, .tuck.up .palbody { translate: 0 86%; } body:has(#toast:not([hidden])) .palbody { translate: 0 120%; } body:has(#toast:not([hidden])) #pal .bubble { opacity: 0; pointer-events: none; }
+@media (max-width: 860px) { #toast { bottom: calc(74px + env(safe-area-inset-bottom)); } }
+
+/* Days stay plain, with the rating as a slice along the bottom edge. Cycle marks sit on the top edge, so the two never meet. */
+.cell:not(.heat0), .cell:not(.heat0):hover, .cell.out:not(.heat0), .cell.out:not(.heat0):hover { background: var(--blank, var(--sheet)); color: var(--ink); filter: none; } .cell.out, .cell.out:not(.heat0) { color: var(--soft); }
+.cell:not(.heat0)::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 8px; background: var(--h); } .cell.out:not(.heat0)::before { opacity: .45; }
+.cell { padding-bottom: 12px; } .now:not(.heat0) .num { background: var(--ink); color: var(--ground); } .cell .sticker, .cell.strip .sticker { bottom: 11px; }
+.cell.strip::after { top: 3px; bottom: auto; } .cell.strip { padding-top: 11px; } .cell.strip .dots { margin-bottom: 0; }
+@media (max-width: 860px) { .cell:not(.heat0)::before { height: 7px; } .cell { padding-bottom: 10px; } .cell.strip { padding-top: 9px; } .cell.strip::after { height: 4px; top: 2px; } }
+.cell:not(.heat0)::before { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ink) 30%, transparent); } .month:has(.strip) .cell { padding-top: 11px; } @media (max-width: 860px) { .month:has(.strip) .cell { padding-top: 9px; } }

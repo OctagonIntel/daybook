@@ -61,7 +61,7 @@ function walk() {
   // Keeps the speech bubble on screen when Bao stands near an edge.
   home.style.setProperty('--nudge', `${Math.round(Math.max(130 - to, 0) - Math.max(to + 130 - innerWidth, 0))}px`);
   if (ms && far) { home.classList.add('walking'); home.classList.toggle('left', to < x); stand(ms + 1400); setTimeout(() => home.classList.remove('walking'), ms); }
-  x = to;
+  x = to; crowded();
 }
 // Called while a screen is being built, so it waits for the new screen before looking at it.
 let queued = null, page;
@@ -117,8 +117,18 @@ document.addEventListener('click', e => {
   if (!calm.matches) on.classList.remove('hop'), void on.offsetWidth, on.classList.add('hop');
 });
 
+// Bao only peeks where there's room: if a button or a box is underneath, he tucks down behind the bar.
+function crowded() {
+  if (home.hidden) return;
+  const floor = innerHeight - (parseFloat(home.style.getPropertyValue('--floor')) || 0), half = phone.matches ? 30 : 38, tall = phone.matches ? 66 : 84;
+  const under = [-half, 0, half].some(dx => [6, tall / 2, tall].some(up => document.elementsFromPoint(Math.min(innerWidth - 2, Math.max(1, x + dx)), floor - up).some(e => e.closest('main button, main input, main textarea, main select, main summary, main a, main label'))));
+  home.classList.toggle('tuck', under && !job);
+}
+new MutationObserver(() => requestAnimationFrame(crowded)).observe(document.getElementById('app'), { childList: true, subtree: true });
 // Ducks while you scroll or type, so nothing is ever covered for long.
-addEventListener('scroll', () => { home.classList.add('duck'); clearTimeout(scrollTimer); scrollTimer = setTimeout(() => home.classList.remove('duck'), 700); }, { passive: true });
+const hush = () => { if (!job) bubble.hidden = true; };
+addEventListener('pointerdown', e => { if (!home.contains(e.target)) hush(); }, true);
+addEventListener('scroll', () => { hush(); home.classList.add('duck'); clearTimeout(scrollTimer); scrollTimer = setTimeout(() => { home.classList.remove('duck'); crowded(); }, 700); }, { passive: true });
 const typing = () => home.classList.toggle('away', phone.matches && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) && document.activeElement.type !== 'checkbox');
 addEventListener('focusin', typing); addEventListener('focusout', () => setTimeout(typing, 50));
 addEventListener('resize', () => { x = null; walk(); });
