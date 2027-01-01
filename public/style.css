@@ -461,7 +461,7 @@ input[type=checkbox]:focus-visible { outline: 3px solid var(--act); outline-offs
 .switch { background: var(--press); border-radius: calc(var(--r) + 3px); padding: 3px; gap: 2px; }
 .switch button, .switch button:first-child, .switch button:last-child { border-radius: var(--r); margin: 0; min-height: 38px; background: none; color: var(--soft); }
 .switch button:hover { color: var(--ink); }
-.switch [aria-pressed=true], .switch button[aria-pressed=true]:hover { background: var(--sheet); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / .16); font-weight: 650; }
+.switch button[aria-pressed=true], .switch button[aria-pressed=true]:hover { background: light-dark(var(--sheet), var(--line)); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / .16); font-weight: 650; }
 .chips button { border-radius: 22px; background: var(--press); color: var(--ink); padding: 0 15px; }
 .chips.big button { min-height: 48px; padding: 0 18px; font-size: .9375rem; }
 .maketime { padding-bottom: 12px; } .maketime input { width: 150px; border-radius: 22px; }
@@ -542,3 +542,36 @@ button.itemtext { border-radius: var(--r); font-weight: 400; } button.itemtext .
 .path.plain { margin-top: 18px; }
 .walker .bao { cursor: pointer; } .walker .bubble { left: auto; bottom: 22px; translate: none; max-width: min(230px, 62%); font-size: .8125rem; }
 .switch [aria-pressed=true], .switch button[aria-pressed=true]:hover { border-color: transparent; box-shadow: 0 1px 3px rgb(0 0 0 / .16), 0 0 0 1px var(--line); }
+
+/* study */
+.studying { background: var(--sheet); border-radius: var(--card); box-shadow: var(--lift); padding: calc(24px * var(--gap)); display: grid; justify-items: center; gap: 6px; text-align: center; --well: var(--press); }
+.desk { display: flex; align-items: flex-end; justify-content: center; gap: 6px; margin: 10px 0; } .desk .bao { width: 124px; } .steamer { width: 116px; color: var(--soft); overflow: visible; }
+.steam { opacity: 0; } .steamer.on .steam { opacity: calc(.25 + .6 * var(--steam, 0)); }
+.clock { font-size: clamp(3rem, 16vw, 4.5rem); line-height: 1; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.studying .row { justify-content: center; margin: 14px 0 6px; } .small { font-size: .8125rem; }
+.gap { display: grid; justify-items: center; } .gap .bubble { background: var(--press); border-radius: 18px; padding: 12px 18px; margin-top: 12px; max-width: 40ch; font-weight: 500; text-wrap: pretty; }
+.guide.fresh { justify-items: center; text-align: center; } .newbun .bun { width: 130px; }
+.shelf { list-style: none; padding: 0; margin: 12px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 16px 10px; }
+.shelf li { display: grid; justify-items: center; align-content: start; gap: 2px; text-align: center; font-size: .875rem; line-height: 1.3; } .shelf .meta { font-size: .8125rem; }
+.bun { width: 72px; } .bun.secret { color: var(--press); } .unknown strong { color: var(--soft); }
+
+/* talking to Bao */
+.chat { display: grid; gap: 10px; } .chatbao { justify-self: center; } .chatbao .bao { width: 92px; }
+.chatlog { max-height: min(56vh, 560px); min-height: 220px; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 8px; padding: 4px 2px 8px; }
+.chatlog > :first-child { margin-top: auto; }
+.chatlog p { white-space: pre-line; width: fit-content; max-width: min(84%, 56ch); padding: 10px 16px; border-radius: 18px 18px 18px 4px; background: var(--press); overflow-wrap: anywhere; text-wrap: pretty; }
+.chatlog .mine p { margin-left: auto; border-radius: 18px 18px 4px 18px; background: var(--act); color: var(--act-ink); }
+.chat .steps-add { margin: 0; }
+
+/* reminders and small bits */
+.remind { display: grid; gap: 8px; } .remind > .row { padding-left: 2px; } .remind input[type=time] { width: 130px; } .remind select { width: auto; } .chips.days { margin: 0; } .chips.days button { padding: 0 11px; min-width: 44px; }
+.tick { display: flex !important; align-items: center; gap: 12px !important; min-height: 44px; }
+.cover { display: flex; align-items: center; gap: 12px; margin: 4px 0; } .cover select { width: auto; min-height: 40px; }
+a.button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: var(--r); background: var(--press); color: var(--ink); text-decoration: none; font-weight: 550; }
+#pal button.bubble { min-height: 0; white-space: normal; text-align: left; pointer-events: auto; } #pal button.bubble:hover { background: var(--ink); }
+@media (prefers-reduced-motion: no-preference) {
+  .steamer.on .steam { animation: waft 2.6s ease-in-out infinite; } .steam:nth-child(2) { animation-delay: .5s !important; } .steam:nth-child(3) { animation-delay: 1s !important; }
+  .newbun .bun { animation: boing .6s ease-out; transform-origin: 50% 100%; } .chatlog .new { animation: pop .22s ease-out; }
+}
+@keyframes waft { 0% { transform: translateY(6px); } 50% { transform: translateY(-3px); } 100% { transform: translateY(6px); } }
+

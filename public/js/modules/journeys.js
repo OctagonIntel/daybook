@@ -2,15 +2,15 @@
 // Dates can be exact, just a month (loose: true, stored as its last day), or missing.
 import { all, get, set, put, newId, remove, settle, h, ui, today, addDays, addMonths, monthStart, monthEnd, weekStart, daysBetween, fmt, can, act, toast, requestRender } from '../core.js';
 import { bao, baoName, baoSays, earned, rewardSince } from './bao.js';
+import { length } from './study-clock.js';
 
 export const AREAS = { travel: 'Travel', move: 'Moving', education: 'Education', career: 'Career', money: 'Money', health: 'Health', creative: 'Creative', other: 'Something else' };
 // Starting points. Each step is [stage, step].
 const KINDS = {
   cert: { area: 'education', name: 'Get certified', ask: 'Which certificate?', eg: 'e.g. CISA', steps: [['Set up', 'Read what the exam covers'], ['Set up', 'Register and book the exam'], ['Study', 'Study the first half'], ['Study', 'Study the second half'], ['Exam', 'Do a full practice exam'], ['Exam', 'Sit the exam']] },
-  move: { area: 'move', name: 'Move somewhere', ask: 'Where are you moving to?', eg: 'e.g. Move to Hong Kong', steps: [['Get ready', 'Check which visa fits'], ['Get ready', 'Work out what it will cost'], ['Get ready', 'Gather documents'], ['Find work', 'Apply for jobs'], ['Find work', 'Accept an offer'], ['Paperwork', 'Apply for the visa'], ['Go', 'Book flights and a first place to stay'], ['Go', 'Pack and say goodbyes']] },
+  move: { area: 'move', name: 'Move somewhere', ask: 'Where are you moving to?', eg: 'e.g. Move to Hong Kong', steps: [['Get ready', 'Check which visa fits'], ['Get ready', 'Gather documents'], ['Find work', 'Apply for jobs'], ['Find work', 'Accept an offer'], ['Paperwork', 'Apply for the visa'], ['Go', 'Book flights and a first place to stay'], ['Go', 'Pack and say goodbyes']] },
   course: { area: 'education', name: 'Learn something', ask: 'What do you want to learn?', eg: 'e.g. Cantonese', steps: [['Start', 'Choose how to learn it'], ['Start', 'First lesson'], ['Keep going', 'Finish the first part'], ['Keep going', 'Halfway point'], ['Finish', 'Use it for real']] },
-  travel: { area: 'travel', name: 'Take a trip', ask: 'Where to?', eg: 'e.g. Japan in spring', steps: [['Plan', 'Pick the dates'], ['Plan', 'Set the budget'], ['Book', 'Book flights'], ['Book', 'Book places to stay'], ['Go', 'Pack']] },
-  money: { area: 'money', name: 'Save up', ask: 'What are you saving for?', eg: 'e.g. Moving fund', steps: [['Start', 'Work out the total'], ['Start', 'Put the first amount away'], ['Keep going', 'Reach the halfway mark']] },
+  travel: { area: 'travel', name: 'Take a trip', ask: 'Where to?', eg: 'e.g. Japan in spring', steps: [['Plan', 'Pick the dates'], ['Book', 'Book flights'], ['Book', 'Book places to stay'], ['Go', 'Pack']] },
   creative: { area: 'creative', name: 'Make something', ask: 'What are you making?', eg: 'e.g. A short film', steps: [['Start', 'Sketch the idea'], ['Make', 'Finish a rough version'], ['Make', 'Show it to someone'], ['Finish', 'Finish it properly']] },
   other: { area: 'other', name: 'Something else', ask: 'What do you want to do?', eg: 'Say it in your own words', steps: [] },
 };
@@ -67,6 +67,7 @@ function tick(s, on) {
   if (s.date && s.date >= today()) rewardSince(before, 'On time!', `“${s.title}” is done. ${baoName()} is doing a small dance.`);
   else toast(`“${s.title}” done. ${g ? `${g.title} moves on.` : ''}`);
 }
+export const tickStep = id => tick(get(id), true);
 const box = s => { const b = h('input', { type: 'checkbox', k: 'step' + s.id, 'aria-label': `Done: ${s.title}`, onchange: e => tick(s, e.target.checked) }); b.checked = !!s.done; return b; };
 // ---------- choosing a date ----------
 // Chips for a rough answer, a month when you know it, an exact day when it matters.
@@ -135,12 +136,12 @@ function addStep(g) {
   const title = h('input', { k: g.id + 'new', required: true, maxlength: 200, 'aria-label': 'New step', placeholder: 'Add a step, then press Enter' });
   return h('form', { class: 'row steps-add', onsubmit: e => { e.preventDefault(); const t = title.value.trim(); if (!t) return; title.value = ''; settle(title); title.focus(); set(newId('step'), { type: 'step', goal: g.id, title: t, date: '', loose: false, done: '', stage: '', o: (Math.max(0, ...stepsOf(g).map(x => x.o || 0))) + 1 }); } }, title, h('button', {}, 'Add'));
 }
-const cash = (n, unit) => `${unit ? unit + ' ' : ''}${Number(n).toLocaleString()}`;
+// Money stays a rough feeling, only on goals that ask for it. Older goals kept an amount, so start from how far that got.
+const COVER = ['Not yet', 'A little', 'About half', 'Nearly', 'Covered'];
 function money(g, open) {
-  if (!g.amount) return null;
-  const n = saved(g), add = h('input', { k: g.id + 'save', type: 'number', step: 'any', 'aria-label': 'Amount put aside', placeholder: 'I put aside…' });
-  return h('div', { class: 'saving' }, h('div', { class: 'meterrow' }, h('div', { class: 'meter' + (n >= g.amount ? ' full' : ''), vars: { pct: Math.min(100, Math.max(0, (n / g.amount) * 100)) + '%' } }), h('span', { class: 'count' }, `${cash(n, g.unit)} of ${cash(g.amount)} put aside`)),
-    open && h('form', { class: 'row steps-add', onsubmit: e => { e.preventDefault(); const v = Number(add.value); if (!v) return; add.value = ''; settle(add); const id = newId('saved'); set(id, { type: 'saved', goal: g.id, date: today(), n: v }); toast(`${cash(v, g.unit)} put aside`, () => set(id, { deleted: true })); } }, add, h('button', {}, 'Add')));
+  if (!(g.cost ?? g.amount > 0) || !open) return null;
+  const at = g.cover ?? Math.min(4, Math.floor((saved(g) / (g.amount || 1)) * 4));
+  return h('label', { class: 'cover meta' }, 'Money side', h('select', { k: g.id + 'cover', value: String(at), onchange: e => set(g.id, { cost: true, cover: Number(e.target.value) }) }, COVER.map((l, i) => h('option', { value: String(i) }, l))));
 }
 
 // ---------- a goal ----------
@@ -150,12 +151,13 @@ function card(g, i) {
   return h('article', { class: 'journey' + (g.due || open ? '' : ' later'), id: g.id },
     h('header', {}, h('button', { class: 'goalname', k: 'open' + g.id, 'aria-expanded': String(open), onclick: flip }, h('span', { class: 'meta' }, AREAS[g.area] || AREAS.other), h('strong', {}, g.title)),
       h('div', { class: 'when' }, g.due && h('strong', {}, g.done ? 'Done' : g.loose && daysBetween(today(), g.due) > 60 ? say(g.due, true) : away(g.due)), h('span', { class: 'pill ' + s.state }, s.word))),
-    g.why && open && h('p', { class: 'why' }, g.why),
-    (g.due || open) && s.steps.length > 0 && path(g, s, i === 0), money(g, open),
+    g.why && open && h('p', { class: 'why' }, g.why), can('study.for') && act('study.for', g.id) > 0 && h('p', { class: 'meta' }, `${length(act('study.for', g.id))} studied`),
+    (g.due || open) && s.steps.length > 0 && path(g, s, i === 0),
     open ? trail(g, s) : s.next && h('ul', { class: 'list' }, stepRow(s.next, 'goal', true)),
-    open && !g.done && addStep(g),
+    open && !g.done && addStep(g), money(g, open),
     h('div', { class: 'row tools-row' }, h('button', { class: 'quiet', onclick: flip }, open ? 'Show less' : s.steps.length ? `See all ${s.steps.length} steps` : 'Add steps'),
       h('button', { class: 'quiet', onclick: () => { ui.edit = g.id; requestRender(); } }, 'Edit'),
+      !g.done && g.area === 'education' && can('study.start') && h('button', { class: 'quiet', onclick: () => act('study.start', { goal: g.id, step: s.next?.id || '' }) }, 'Study'),
       open && !g.done && g.due && left.length > 1 && h('button', { class: 'quiet', onclick: () => change(spread(left, today(), g.due > today() ? g.due : months(3)), 'Steps spaced out evenly') }, 'Space steps out'),
       open && !g.done && g.due && h('button', { class: 'quiet', onclick: () => { const later = (d, loose) => (loose || d === monthEnd(d) ? monthEnd(addMonths(d, 1)) : addDays(d, 30)); change([{ id: g.id, patch: { due: later(g.due, g.loose) } }, ...left.filter(x => x.date).map(x => ({ id: x.id, patch: { date: later(x.date, x.loose) } }))], 'Everything moved a month later'); } }, 'I need another month'),
       (open || !left.length) && h('button', { class: !left.length && !g.done ? 'primary' : 'quiet', onclick: () => { const on = !g.done; set(g.id, { done: on ? today() : '' }); if (on) rewardSince(earned(), `${g.title}: you did it!`, `${baoName()} is crying happy soup.`); } }, g.done ? 'Reopen' : 'I did it')));
@@ -164,11 +166,11 @@ function form(g) {
   const k = g.id, title = h('input', { k: k + 't', required: true, maxlength: 120, value: g.title });
   const area = h('select', { k: k + 'a', value: g.area || 'other' }, Object.entries(AREAS).map(([v, l]) => h('option', { value: v }, l)));
   const why = h('input', { k: k + 'w', maxlength: 300, placeholder: 'Optional', value: g.why || '' });
-  const amount = h('input', { k: k + 'n', type: 'number', min: 0, step: 'any', placeholder: 'e.g. 10000', value: g.amount || '' }), unit = h('input', { k: k + 'u', maxlength: 12, placeholder: 'e.g. R or HKD', value: g.unit || '' });
+  const cost = h('input', { type: 'checkbox', k: k + 'n' }), bell = h('input', { type: 'checkbox', k: k + 'q' }); cost.checked = g.cost ?? g.amount > 0; bell.checked = !g.quiet;
   const close = () => { ui.edit = null; forget(k); requestRender(); };
-  return h('form', { class: 'goalform', onsubmit: e => { e.preventDefault(); if (!title.value.trim()) return; const w = picked(k); settle(title, area, why, amount, unit); set(g.id, { title: title.value.trim(), area: area.value, due: w.date, loose: w.loose, why: why.value.trim(), amount: Number(amount.value) || 0, unit: unit.value.trim() }); close(); } },
+  return h('form', { class: 'goalform', onsubmit: e => { e.preventDefault(); if (!title.value.trim()) return; const w = picked(k); settle(title, area, why); set(g.id, { title: title.value.trim(), area: area.value, due: w.date, loose: w.loose, why: why.value.trim(), cost: cost.checked, quiet: !bell.checked }); close(); } },
     h('label', { class: 'full' }, 'Name', title), h('div', { class: 'full' }, h('span', { class: 'label' }, 'Finish by'), whenPicker(k, { date: g.due, loose: g.loose }, GOAL_QUICK())),
-    h('label', { class: 'full' }, 'Why it matters to you', why), h('label', {}, 'Money to put aside', amount), h('label', {}, 'Currency', unit), h('label', { class: 'full' }, 'Kind', area),
+    h('label', { class: 'full' }, 'Why it matters to you', why), h('label', { class: 'full' }, 'Kind', area), h('label', { class: 'full tick' }, cost, 'This one needs some money'), h('label', { class: 'full tick' }, bell, 'Remind me about its steps'),
     h('div', { class: 'row full' }, h('button', { class: 'primary' }, 'Save'), h('button', { type: 'button', onclick: close }, 'Cancel'), h('button', { type: 'button', class: 'danger', onclick: () => { ui.edit = null; forget(k); remove([g.id, ...stepsOf(g).map(s => s.id)], 'Goal deleted'); } }, 'Delete goal')));
 }
 
@@ -191,7 +193,7 @@ function guide() {
           class: 'primary', onclick: () => {
             const id = newId('journey'), list = on.map(x => ({ id: newId('step'), ...x })), dates = w.date > today() ? spread(list, today(), w.date) : list.map((x, i) => ({ patch: { o: i + 1, date: '', loose: false } }));
             ui.open[id] = true;
-            put({ id, patch: { type: 'journey', title: q.title, area: kind.area, start: today(), due: w.date, loose: w.loose, why: q.why || '', amount: 0, unit: '', done: '' } }, ...list.map((x, i) => ({ id: x.id, patch: { type: 'step', goal: id, title: x.title, stage: x.stage, done: '', ...dates[i].patch } })));
+            put({ id, patch: { type: 'journey', title: q.title, area: kind.area, start: today(), due: w.date, loose: w.loose, why: q.why || '', done: '' } }, ...list.map((x, i) => ({ id: x.id, patch: { type: 'step', goal: id, title: x.title, stage: x.stage, done: '', ...dates[i].patch } })));
             quit(); setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 60);
           },
         }, 'Start this goal'))) ];
