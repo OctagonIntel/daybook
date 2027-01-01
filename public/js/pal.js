@@ -71,7 +71,7 @@ export function updatePal(signedIn) {
 }
 function settle(signedIn) {
   const off = !signedIn || !can('bao.on') || mode() === 'off';
-  home.hidden = off || !!document.querySelector('main .baosays, main .walker, main .chatbao, main .desk, .yay'); // one Bao at a time
+  home.hidden = off || !!document.querySelector('main .baosays, main .walker, main .chatbao, main .desk, main .room, .yay, .story'); // one Bao at a time
   if (off) return;
   if (ui.view !== page) { page = ui.view; if (!job) bubble.hidden = true; }
   draw();
@@ -87,6 +87,8 @@ function hello() {
 }
 // A module can ask for company while something loads: { text } starts it, {} ends it.
 document.addEventListener('bao', e => { job = e.detail.text || ''; home.classList.toggle('busy', !!job); if (job) talk(job, 20000); else { bubble.hidden = true; stand(800); } });
+
+document.addEventListener('bao-says', e => { if (home.hidden || mode() !== 'on') return; wake(); feel('love', 4000); move('hop'); talk(e.detail, 6000); });
 
 watch((ops, before) => {
   if (home.hidden || mode() === 'off') return;

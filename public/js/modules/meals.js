@@ -80,6 +80,32 @@ function dayMeals(date) {
     }, `+ ${s}`)))];
 }
 
+// ---------- cook from what's home ----------
+// Every meal you've given ingredients, with the fewest missing first. Each is checked against the kitchen on its own.
+export function cookable() {
+  if (!can('food.meals')) return [];
+  const known = new Map();
+  for (const m of all('meal')) if (m.title && lines(m.ingredients).length) { const k = m.title.toLowerCase().trim(), old = known.get(k); if (!old || m.date > old.date) known.set(k, m); }
+  return [...known.values()].map(m => { const [f] = foodFor([{ ...m, made: false, date: today() }]), total = lines(m.ingredients).length; return { m, need: f.need, kcal: f.kcal, have: total - f.need.length, total }; })
+    .filter(x => x.have > 0).sort((a, b) => a.need.length / a.total - b.need.length / b.total || a.need.length - b.need.length || a.m.date.localeCompare(b.m.date));
+}
+// The next lunch or dinner with nothing planned.
+function freeSlot() {
+  const hour = new Date().getHours();
+  for (const d of range(today(), addDays(today(), 7))) for (const s of ['Lunch', 'Dinner']) if (!(d === today() && hour >= (s === 'Lunch' ? 14 : 21)) && !get(mealId(d, s))?.title) return { id: mealId(d, s), say: `${s.toLowerCase()} ${d === today() ? 'today' : d === addDays(today(), 1) ? 'tomorrow' : 'on ' + fmt(d, { weekday: 'long' })}` };
+  return null;
+}
+function fromHome() {
+  const list = cookable(), slot = freeSlot(), shown = ui.open.cookall ? list : list.slice(0, 3);
+  if (!can('food.meals') || !all('stock').length) return null;
+  const plan = x => { save(slot.id, { title: x.m.title, ingredients: x.m.ingredients, kcal: x.m.kcal || 0, made: false }); toast(`${x.m.title} is ${slot.say}`, () => save(slot.id, { title: '', ingredients: '', kcal: 0 })); };
+  return h('details', { class: 'block cook', open: ui.open.cook ?? true, ontoggle: e => { ui.open.cook = e.target.open; } }, h('summary', {}, 'Cook from what’s home'),
+    shown.length ? h('ul', { class: 'list' }, shown.map(x => h('li', {}, h('span', { class: 'itemtext' }, h('span', {}, h('span', { class: 'title' }, x.m.title), h('span', { class: 'meta' + (x.need.length ? '' : ' ready') }, x.need.length ? `You have ${x.have} of ${x.total}. Missing ${x.need.slice(0, 3).join(', ')}${x.need.length > 3 ? ` and ${x.need.length - 3} more` : ''}` : 'Everything is here'))),
+      h('span', { class: 'cookdo' }, x.need.length > 0 && can('shopping.add') && h('button', { class: 'quiet', k: 'cookbuy' + x.m.title, onclick: () => { const { added } = act('shopping.add', x.need.map(text => ({ text, source: x.m.id, from: x.m.title }))); toast(added ? `${added} ${added === 1 ? 'item' : 'items'} added to your list` : 'Already on your list'); } }, 'Buy missing'),
+      slot && h('button', { k: 'cook' + x.m.title, title: `Plans it for ${slot.say}`, onclick: () => plan(x) }, 'Plan it'))))) : h('p', { class: 'meta' }, 'Nothing matches yet. Give a meal its ingredients once, and it shows up here whenever you have them.'),
+    list.length > 3 && h('button', { class: 'quiet', onclick: () => { ui.open.cookall = !ui.open.cookall; requestRender(); } }, ui.open.cookall ? 'Show fewer' : `${list.length - 3} more`));
+}
+
 // ---------- metrics ----------
 function weekTiles(days) {
   const meals = days.flatMap(mealsOn), food = foodFor(meals), eaten = meals.filter(m => m.made).length;
@@ -148,7 +174,7 @@ register({
   id: 'meals', name: 'Meals', about: 'Plan meals. Eaten ones go to your food log, and ingredients to your buy list.',
   signals: [{ id: 'meals.made', label: 'Planned meals eaten', count: d => mealsOn(d).filter(m => m.made).length }],
   actions: {
-    'meals.on': mealsOn,
+    'meals.on': mealsOn, 'meals.home': cookable,
     'meals.made'({ id, made }) { if (get(id)) save(id, { made }); return true; },
   },
   insights() {
@@ -175,7 +201,7 @@ register({
     const dayCard = d => h('section', { class: 'mealday' + (d === today() ? ' now' : '') }, h('h3', {}, d === today() ? 'Today' : fmt(d, { weekday: 'long' }), h('span', { class: 'meta' }, ' ' + fmt(d, { day: 'numeric', month: 'short' }))), dayMeals(d));
     return h('div', { class: 'page' }, names(),
       h('div', { class: 'bar' }, h('h2', {}, 'Meals'), h('div', { class: 'switch', role: 'group', 'aria-label': 'Week' }, [[false, 'This week'], [true, 'Next week']].map(([v, l]) => h('button', { 'aria-pressed': String(!!ui.nextWeek === v), onclick: () => { ui.nextWeek = v; requestRender(); } }, l)))),
-      weekTiles(days),
+      weekTiles(days), fromHome(),
       earlier.some(d => mealsOn(d).length) && h('details', { open: ui.open.earlier, ontoggle: e => { ui.open.earlier = e.target.open; } }, h('summary', {}, 'Earlier this week'), earlier.map(dayCard)),
       ahead.map(dayCard),
       can('shopping.add') && ahead.flatMap(mealsOn).some(m => !m.made) && h('div', { class: 'row block' }, h('button', { onclick: () => toShopping(ahead.flatMap(mealsOn).filter(m => !m.made)) }, 'Add what’s missing to my buy list')),
