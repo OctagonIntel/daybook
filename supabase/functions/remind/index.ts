@@ -1,6 +1,8 @@
 // Sends notifications. The database calls this once a minute, but only when something is due, and passes
 // everything needed along: who to send to, what to say, and the key pair made when reminders were switched on.
-// It holds no secrets and can't read the database. Plain JavaScript, so the tests can run it too.
+// Each call carries a pass that works once; without a good one nothing is sent. It holds no secrets: the key below is the public
+// one that is also in the app, and can't read anything. Plain JavaScript, so the tests can run it too.
+const PROJECT = 'https://ihltlqdlpqouadzsfjmt.supabase.co', PUBLIC_KEY = 'sb_publishable_Sq6kyvRAn0qOuWkIbWt3GA_uABoyN5A'; // change both for your own project
 const text = new TextEncoder();
 const bytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -32,13 +34,18 @@ export async function sign(endpoint, keys, now = Date.now()) {
   const key = await crypto.subtle.importKey('jwk', { ...keys.private, key_ops: ['sign'], ext: true }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
   return `vapid t=${head}.${b64(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, text.encode(head)))}, k=${keys.public}`;
 }
-export async function handle(req, send = fetch) {
+export async function goodPass(pass, ask = fetch) {
+  if (typeof pass !== 'string' || !/^[0-9a-f]{64}$/.test(pass)) return false;
+  try { const r = await ask(`${PROJECT}/rest/v1/rpc/reminder_pass`, { method: 'POST', headers: { apikey: PUBLIC_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ pass }) }); return r.ok && (await r.json()) === true; } catch { return false; }
+}
+export async function handle(req, send = fetch, check = goodPass) {
   if (req.method !== 'POST') return new Response('Nothing here', { status: 405 });
   const raw = await req.text();
   if (raw.length > 200000) return new Response('Too much', { status: 413 });
-  let list;
-  try { list = JSON.parse(raw).messages; } catch { /* handled below */ }
+  let list, pass;
+  try { ({ messages: list, pass } = JSON.parse(raw)); } catch { /* handled below */ }
   if (!Array.isArray(list) || list.length > 100) return new Response('Invalid', { status: 400 });
+  if (!(await check(pass))) return new Response('Not allowed', { status: 403 });
   const results = await Promise.all(list.map(async m => {
     try {
       if (!allowed(m.endpoint)) return 'refused';

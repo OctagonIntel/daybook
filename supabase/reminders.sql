@@ -22,10 +22,13 @@ create table if not exists reminders.queue (
   title text not null check (length(title) < 200), body text not null check (length(body) < 400), view text not null check (length(view) < 40),
   primary key (user_id, id)
 );
+-- One-time passes. The sender only works for a call carrying one, so nobody else can use it.
+create table if not exists reminders.passes (pass text primary key, at timestamptz not null default now());
 create index if not exists queue_by_time on reminders.queue (at);
 alter table reminders.keys enable row level security;
 alter table reminders.devices enable row level security;
 alter table reminders.queue enable row level security;
+alter table reminders.passes enable row level security;
 
 -- The key pair is made in your browser the first time; later devices use the same one.
 create or replace function public.reminder_key(fresh jsonb default null) returns text
@@ -67,10 +70,20 @@ end $$;
 revoke all on function public.reminder_key(jsonb), public.reminder_device(text, text, text), public.reminder_device_off(text), public.reminder_list(jsonb) from public, anon;
 grant execute on function public.reminder_key(jsonb), public.reminder_device(text, text, text), public.reminder_device_off(text), public.reminder_list(jsonb) to authenticated;
 
+-- The sender asks this before doing anything. A pass works once, for five minutes, and can't be guessed.
+create or replace function public.reminder_pass(pass text) returns boolean
+language plpgsql security definer set search_path = '' as $$
+begin
+  delete from reminders.passes p where p.pass = reminder_pass.pass and p.at > now() - interval '5 minutes';
+  return found;
+end $$;
+revoke all on function public.reminder_pass(text) from public;
+grant execute on function public.reminder_pass(text) to anon, authenticated;
+
 -- Hands over what is due, and takes it off the list so nothing is sent twice.
 create or replace function reminders.send_due() returns void
 language plpgsql security definer set search_path = '' as $$
-declare messages jsonb;
+declare messages jsonb; ticket text := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
 begin
   with due as (delete from reminders.queue where at <= now() returning *)
   select jsonb_agg(m) into messages from (
@@ -79,7 +92,9 @@ begin
     from due join reminders.devices d using (user_id) join reminders.keys k using (user_id)
     where due.at > now() - interval '1 hour' and d.seen > now() - interval '60 days' limit 100) x;
   if messages is not null then
-    perform net.http_post(url := 'https://ihltlqdlpqouadzsfjmt.supabase.co/functions/v1/remind', body := jsonb_build_object('messages', messages), headers := '{"Content-Type": "application/json"}'::jsonb, timeout_milliseconds := 20000);
+    delete from reminders.passes where at < now() - interval '5 minutes';
+    insert into reminders.passes (pass) values (ticket);
+    perform net.http_post(url := 'https://ihltlqdlpqouadzsfjmt.supabase.co/functions/v1/remind', body := jsonb_build_object('pass', ticket, 'messages', messages), headers := '{"Content-Type": "application/json"}'::jsonb, timeout_milliseconds := 20000);
   end if;
   if extract(hour from now()) = 3 and extract(minute from now()) = 0 then delete from cron.job_run_details where end_time < now() - interval '2 days'; end if;
 end $$;

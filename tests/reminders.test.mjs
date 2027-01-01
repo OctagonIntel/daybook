@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { schedule } from '../public/js/remind-plan.js';
-import { encrypt, sign, allowed, handle } from '../supabase/functions/remind/index.ts';
+import { encrypt, sign, allowed, handle, goodPass } from '../supabase/functions/remind/index.ts';
 import { database } from './stand-in.mjs';
+import { slept, hours, usualTimes } from '../public/js/sleep.js';
 
 const plan = { id: 'p1', title: 'Dentist', time: '10:00' };
 const what = more => ({ plansOn: d => (d === '2027-01-02' ? [plan] : []), done: () => false, steps: [{ id: 's1', title: 'Enrol', date: '2027-01-05', done: '', goal: 'g1', goalName: 'Barista' }], rated: () => false, studied: () => false, trained: () => false, checked: () => false, name: 'Bao', ...more });
@@ -45,9 +46,12 @@ test('the sender signature checks out, and only push services are called', async
   for (const ok of ['https://web.push.apple.com/abc', 'https://wns2-par02p.notify.windows.com/w/?token=1', 'https://updates.push.services.mozilla.com/wpush/v2/x']) assert.ok(allowed(ok), ok);
   const sent = [], receiver = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']), p256dh = Buffer.from(await crypto.subtle.exportKey('raw', receiver.publicKey)).toString('base64url');
   const m = { p256dh, auth: 'BTBZMqHH6r4Tts7J_aSIgg', keys: k, title: 'a', body: 'b', view: 'goals', tag: 't' };
-  const res = await handle(new Request('https://x/', { method: 'POST', body: JSON.stringify({ messages: [{ ...m, endpoint: 'https://web.push.apple.com/abc' }, { ...m, endpoint: 'https://evil.com/' }] }) }), async u => { sent.push(u); return new Response('', { status: 201 }); });
+  const res = await handle(new Request('https://x/', { method: 'POST', body: JSON.stringify({ messages: [{ ...m, endpoint: 'https://web.push.apple.com/abc' }, { ...m, endpoint: 'https://evil.com/' }] }) }), async u => { sent.push(u); return new Response('', { status: 201 }); }, async () => true);
   assert.deepEqual([(await res.json()).results, sent], [[201, 'refused'], ['https://web.push.apple.com/abc']]);
   assert.equal((await handle(new Request('https://x/', { method: 'POST', body: 'junk' }))).status, 400);
+  // without a good pass nothing goes out, whatever else is right
+  for (const pass of [undefined, '', 'x', 'a'.repeat(64), { a: 1 }]) assert.equal((await handle(new Request('https://x/', { method: 'POST', body: JSON.stringify({ pass, messages: [{ ...m, endpoint: 'https://web.push.apple.com/abc' }] }) }), async () => assert.fail('sent'), p => goodPass(p, async () => new Response('false')))).status, 403);
+  assert.equal(await goodPass('a'.repeat(64), async () => new Response('true')), true); assert.equal(await goodPass('a'.repeat(64), async () => { throw new Error('offline'); }), false);
 });
 
 const A = '00000000-0000-0000-0000-00000000000a', B = '00000000-0000-0000-0000-00000000000b';
@@ -74,5 +78,15 @@ test('the database keeps reminders private, and sends each one once', async () =
   const sent = (await pg.query('select body from net.sent')).rows;
   assert.equal(sent.length, 1);
   assert.deepEqual([sent[0].body.messages.length, sent[0].body.messages[0].tag], [1, 'one']);
+  const pass = sent[0].body.pass, use = p => call('', 'select public.reminder_pass($1) ok', [p], 'anon').then(r => r[0].ok);
+  assert.match(pass, /^[0-9a-f]{64}$/); assert.deepEqual([await use('0'.repeat(64)), await use(pass), await use(pass)], [false, true, false]); // once only
+  await pg.query("insert into reminders.passes values ('old', now() - interval '6 minutes')"); assert.equal(await use('old'), false); await assert.rejects(call(A, 'select * from reminders.passes'), /permission denied/);
   await assert.rejects(call(A, 'select public.reminder_list($1)', ['{}']), /Invalid/);
+});
+
+test('sleep is counted across midnight, and your usual times are suggested', () => {
+  assert.deepEqual([slept({ bed: '23:30', up: '07:10' }), slept({ bed: '01:00', up: '08:00' }), slept({ bed: '23:30' }), slept({ bed: '', up: '' }), slept(undefined)], [460, 420, null, null, null]);
+  assert.deepEqual([hours(460), hours(480), hours(25)], ['7 h 40 min', '8 h', '25 min']);
+  const d = (n, bed, up) => ({ date: `2027-01-0${n}`, bed, up });
+  assert.deepEqual(usualTimes([d(1, '23:40', '07:00'), d(2, '00:20', '07:30'), d(3, '23:50', '07:10'), d(4, '', '')], '2027-01-05'), { bed: '23:50', up: '07:10' }); assert.deepEqual(usualTimes([], '2027-01-05'), { bed: '23:00', up: '07:00' });
 });
