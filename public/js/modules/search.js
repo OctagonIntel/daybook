@@ -1,9 +1,11 @@
 // One box that looks through notes, plans, meals, goals and the rest. It all happens on this device.
-import { register, all, get, h, ui, settle, fmt, monthStart, enabled, can, act, requestRender } from '../core.js';
+import { register, all, get, h, ui, settle, fmt, today, monthStart, enabled, can, act, requestRender } from '../core.js';
 import { findAll, pieces } from '../find-all.js';
 import { ratingOf, levelName } from './rating.js';
+import { nameNote, plainNote } from '../note-doc.js';
+import { readPlan } from '../plan-share.js';
 
-const KIND = { note: 'Note', plan: 'Plan', meal: 'Meal', recipe: 'Library', goal: 'Goal', step: 'Goal step', drawing: 'Drawing', buy: 'To buy', food: 'Kitchen', win: 'Check-in', train: 'Training', memory: 'Bao knows', shared: 'Shared' };
+const KIND = { note: 'Day note', pad: 'Note', plan: 'Plan', meal: 'Meal', recipe: 'Library', goal: 'Goal', step: 'Goal step', drawing: 'Drawing', buy: 'To buy', food: 'Kitchen', win: 'Check-in', train: 'Training', memory: 'Bao knows', shared: 'Shared' };
 const has = id => enabled().some(m => m.id === id);
 const day = date => () => { ui.view = 'calendar'; ui.mode = 'month'; ui.date = date; ui.month = monthStart(date); };
 const page = (view, more) => () => { ui.view = view; more?.(); };
@@ -11,6 +13,7 @@ const page = (view, more) => () => { ui.view = view; more?.(); };
 function docs() {
   const out = [], add = (kind, title, text, date, open) => title && out.push({ kind, title, text: text || '', date: date || '', open });
   if (has('rating')) for (const d of all('day')) if (d.note) add('note', d.note, '', d.date, day(d.date));
+  if (has('notes')) for (const n of all('note')) add('pad', nameNote(n), plainNote(n.body).replaceAll('\n', ' · '), (n.at || '').slice(0, 10), () => act('notes.open', n.id));
   if (has('plans')) for (const p of all('plan')) add('plan', p.title, '', p.date, day(p.date));
   if (has('meals')) {
     const seen = new Map(); for (const m of all('meal')) if (m.title) { const k = m.title.toLowerCase().trim(), old = seen.get(k); seen.set(k, { m: !old || m.date > old.m.date ? m : old.m, n: (old?.n || 0) + 1 }); }
@@ -20,7 +23,7 @@ function docs() {
   if (has('goals')) { for (const g of all('journey')) add('goal', g.title, g.why, g.done || g.due, page('goals')); for (const g of all('goal')) add('goal', g.title, '', g.due, page('goals')); for (const s of all('step')) if (get(s.goal)) add('step', s.title, get(s.goal).title, s.done || s.date, page('goals')); }
   if (has('bao')) for (const d of all('drawing')) add('drawing', d.name, '', d.date, d.date ? day(d.date) : page('bao', () => { ui.baotab = 'wear'; }));
   if (has('shopping')) { for (const s of all('shop')) if (!s.cleared) add('buy', s.text, s.from, '', page('shopping', () => { ui.foodTab = 'buy'; })); for (const f of all('food')) add('food', f.name, '', '', page('shopping', () => { ui.foodTab = 'home'; })); }
-  if (can('shared.things')) for (const t of act('shared.things')) add('shared', t.title, t.body || t.entries.map(e => e.text).join(', '), '', page('shared', () => { ui.sharedopen = t.id; }));
+  if (can('shared.things')) for (const t of act('shared.things').filter(t => t.kind !== 'plan' || has('plans'))) add('shared', t.title, t.kind === 'note' ? plainNote(t.body).replaceAll('\n', ' · ') : t.entries.map(e => e.text).join(', '), t.kind === 'plan' ? readPlan(t.body)?.date : '', t.kind === 'plan' ? day(readPlan(t.body)?.date || today()) : page('shared', () => { ui.sharedopen = t.id; }));
   if (has('chat')) for (const c of all('checkin')) for (const t of [c.win, c.block]) add('win', t, '', c.date, day(c.date));
   if (has('training')) for (const w of all('workout')) if (w.note) add('train', w.note, w.kind, w.date, day(w.date));
   if (can('memory.list')) for (const f of all('fact')) add('memory', f.said, '', '', page('bao', () => { ui.baotab = 'memory'; }));

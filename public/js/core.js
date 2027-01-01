@@ -116,7 +116,7 @@ addEventListener('online', sync);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
 export const waiting = () => local.outbox.length;
 export const everything = () => Object.values(local.records); // deleted ones too
-export const exportData = () => JSON.stringify({ exported: new Date().toISOString(), records: Object.values(local.records) }, null, 1);
+export const exportData = more => JSON.stringify({ exported: new Date().toISOString(), records: Object.values(local.records), ...more }, null, 1);
 
 // ---------- DOM ----------
 export function h(tag, props, ...kids) {
@@ -152,7 +152,8 @@ export function mount(el, fn) { root = el; renderApp = fn; render(); }
 export function requestRender() {
   if (queued || !root) return;
   queued = true;
-  setTimeout(() => { if (pressing) return; queued = false; render(); }, 0);
+  // Someone writing in a note isn't interrupted: the redraw happens when they stop (see note-pad.js).
+  setTimeout(() => { if (pressing) return; queued = false; if (!document.activeElement?._hold?.()) render(); }, 0);
 }
 const keyOf = el => el.dataset.k || el.tagName + (el.getAttribute('aria-label') || el.textContent);
 // Screens are rebuilt on every change, so movement is added afterwards: whatever changed slides or pops from how it was.
@@ -219,7 +220,7 @@ export function toast(message, undo) {
 const modules = [];
 export const register = m => modules.push(m);
 export const allModules = () => modules;
-const place = m => { const i = (settings().order || ['goals', 'shopping', 'insights', 'meals', 'study', 'training', 'bao']).indexOf(m.id); return i < 0 ? 99 : i; };
+const place = m => { const i = (settings().order || ['goals', 'shopping', 'insights', 'notes', 'meals', 'study', 'training', 'bao']).indexOf(m.id); return i < 0 ? 99 : i; };
 // Asked for many times while drawing a screen, and it can't change halfway, so it is worked out once per screen.
 let drawing = false, order = null;
 export const enabled = () => (drawing ? (order ||= sorted()) : sorted());

@@ -5,7 +5,7 @@ import { applyLooks } from './looks.js';
 import { settingsPage } from './settings-page.js';
 import { ratingOf, levelName, stickerOn, quickRate } from './modules/rating.js';
 import { bao, sticker } from './modules/bao.js';
-import { plansOn, isDone } from './modules/plans.js';
+import { plansOn, isDone, planBy } from './modules/plans.js';
 import { dueOn, finishOn } from './modules/journeys.js';
 import { updatePal } from './pal.js';
 import { turnOff } from './reminders.js';
@@ -21,6 +21,7 @@ import './modules/memories.js';
 import './modules/search.js';
 import './modules/cycle.js';
 import './modules/shared.js';
+import './modules/notes.js';
 import './pull.js';
 // To add a module: create modules/yours.js, call register({...}) in it, and import it here.
 
@@ -73,7 +74,7 @@ function comingUp() {
     ...(has('goals') ? finishOn(d).filter(g => !g.done).map(g => ({ d, text: g.title, note: 'Finish date' })) : []), ...(has('goals') ? dueOn(d).filter(s => !s.done).map(s => ({ d, text: s.title, note: 'Goal step' })) : []),
     ...(has('plans') ? plansOn(d).filter(p => !isDone(p, d) && (!p.repeat || d <= addDays(today(), 1))).map(p => ({ d, text: p.title, note: p.time || '' })) : [])]);
   const shown = rows.slice(0, ui.open.coming ? 60 : 6), name = d => (d === today() ? 'Today' : d === addDays(today(), 1) ? 'Tomorrow' : fmt(d, { weekday: 'short', day: 'numeric', month: 'short' }));
-  return h('section', { class: 'coming' }, h('h3', {}, 'Coming up'), shown.length ? h('ul', {}, shown.map(r => h('li', {}, h('button', { onclick: () => pick(r.d) }, h('span', { class: 'when' }, name(r.d)), h('span', { class: 'what' }, r.text), h('span', { class: 'meta' }, r.note))))) : h('p', { class: 'meta' }, `Nothing planned for the next ${n} days.`),
+  return h('section', { class: 'coming' }, h('h3', {}, 'Coming up'), shown.length ? h('ul', {}, shown.map(r => h('li', {}, h('button', { onclick: () => pick(r.d) }, h('span', { class: 'when' }, name(r.d)), h('span', { class: 'what' }, r.text), h('span', { class: 'meta' }, r.note))))) : h('p', { class: 'meta' }, `Nothing planned for the next ${n} days. Put the kettle on.`),
     rows.length > 6 && h('button', { class: 'quiet', onclick: () => { ui.open.coming = !ui.open.coming; requestRender(); } }, ui.open.coming ? 'Show fewer' : `${rows.length - 6} more`));
 }
 // The rating and plans stay open; everything else folds down to one line until you want it.
@@ -138,7 +139,7 @@ function calendarPage() {
     !year && h('div', { class: 'beneath' }, can('memory.card') && act('memory.card'), comingUp()));
 }
 
-async function leave() { ui.leaving = false; ui.view = 'calendar'; ui.chat = null; ui.sharecode = ui.sharedopen = ui.sharesaid = ''; await turnOff(); signOut(); }
+async function leave() { ui.leaving = false; ui.view = 'calendar'; ui.chat = null; ui.sharecode = ui.sharedopen = ui.sharesaid = ui.noteopen = ''; await turnOff(); signOut(); }
 
 function signInPage() {
   const email = h('input', { k: 'email', type: 'email', autocomplete: 'username', required: true });
@@ -171,6 +172,7 @@ const ICONS = {
   study: 'M4 5c4-1 6 0 8 2 2-2 4-3 8-2v13c-4-1-6 0-8 2-2-2-4-3-8-2zM12 7v13',
   bao: 'M12 7c2 0 9 2.500 9 8 0 4-4 5-9 5s-9-1-9-5c0-5.500 7-8 9-8zM10.300 7.200C9.800 5 10.800 4 12 4s2.200 1 1.700 3.200M9 13.500v.6M15 13.500v.6M10.700 16q.7.8 1.300 0 .7.8 1.300 0',
   cycle: 'M19.500 9A8 8 0 1 0 20 12M20 4v5h-5M12 8.500c1.500 2 2.500 3.200 2.500 4.500a2.500 2.500 0 0 1-5 0c0-1.300 1-2.500 2.500-4.500z',
+  notes: 'M6 3h9l4 4v14H6zM15 3v4h4M9 12h6M9 16h4',
   shared: 'M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM2.500 20a6.500 6.500 0 0 1 13 0M16 4.300a3.500 3.500 0 0 1 0 6.400M18 14.300a6.500 6.500 0 0 1 3.500 5.700',
   search: 'M10.500 4a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13zM15.300 15.300 20 20',
   more: 'M5 12h.1M12 12h.1M19 12h.1',
@@ -182,7 +184,7 @@ function icon(id) {
 }
 
 let placed = false;
-addEventListener('popstate', e => { document.querySelector('dialog[open]')?.close(); ui.view = e.state?.view || 'calendar'; ui.edit = null; requestRender(); scrollTo(0, 0); });
+addEventListener('popstate', e => { document.querySelector('dialog[open]')?.close(); ui.view = e.state?.view || 'calendar'; ui.noteopen = ui.sharedopen = ''; if (e.state?.open) ui[ui.view === 'notes' ? 'noteopen' : 'sharedopen'] = e.state.open; ui.edit = null; requestRender(); scrollTo(0, 0); });
 
 function app() {
   applyLooks();
@@ -194,14 +196,15 @@ function app() {
   document.title = title;
   const view = views.find(m => m.id === ui.view), here = view?.id || (['settings', 'more'].includes(ui.view) || (ui.view === 'rate' && has('rating')) ? ui.view : 'calendar');
   // Each page gets a place in the browser's history, so the phone's Back button goes back a page instead of closing the app.
-  if (history.state?.view !== here) history[placed ? 'pushState' : 'replaceState']({ view: here }, '');
+  const inside = (here === 'notes' ? ui.noteopen : here === 'shared' ? ui.sharedopen : '') || '';
+  if (history.state?.view !== here || (history.state?.open || '') !== inside) history[placed ? 'pushState' : 'replaceState']({ view: here, open: inside }, '');
   placed = ui.started;
   if (here !== 'calendar') ui.told = false;
-  const open = id => { ui.started = true; ui.view = id; ui.edit = null; ui.leaving = false; requestRender(); scrollTo(0, 0); };
+  const open = id => { ui.started = true; ui.view = id; ui.noteopen = ''; ui.edit = null; ui.leaving = false; requestRender(); scrollTo(0, 0); };
   const tab = (id, name, extra = '') => h('button', { class: extra, 'aria-current': here === id ? 'page' : null, onclick: () => open(id) }, icon(id), h('span', {}, name));
   const n = waiting(), menu = views.filter(m => !m.corner), rest = menu.slice(3);
-  const status = { online: n ? 'Saving…' : '', offline: n ? `Offline. ${n} ${n === 1 ? 'change' : 'changes'} saved here` : 'Offline', error: link.error }[link.state] ?? 'Connecting…';
-  const more = () => h('div', { class: 'page' }, h('div', { class: 'bar' }, h('h2', {}, 'More')), h('div', { class: 'moregrid' }, rest.map(m => h('button', { onclick: () => open(m.id) }, icon(m.id), h('strong', {}, moduleName(m)), h('span', { class: 'meta' }, m.about))), h('button', { onclick: () => open('settings') }, icon('settings'), h('strong', {}, 'Settings'), h('span', { class: 'meta' }, 'Themes, menu, words and targets.'))));
+  const status = { online: n ? 'Saving…' : '', offline: n ? `Offline. ${n} ${n === 1 ? 'change' : 'changes'} saved here` : 'Offline', error: link.error }[link.state] ?? 'Warming the pot…';
+  const more = () => h('div', { class: 'page' }, h('div', { class: 'bar' }, h('h2', {}, 'More')), h('div', { class: 'moregrid' }, rest.map(m => h('button', { onclick: () => open(m.id) }, icon(m.id), h('strong', {}, moduleName(m)), h('span', { class: 'meta' }, m.about))), h('button', { onclick: () => open('settings') }, icon('settings'), h('strong', {}, 'Settings'), h('span', { class: 'meta' }, 'Paint, paper, names and the quiet machinery.'))));
   return h('div', { class: 'shell' },
     h('header', { class: 'top' }, h('h1', {}, title), h('nav', { 'aria-label': 'Main' }, tab('calendar', 'Calendar'), menu.map((m, i) => tab(m.id, moduleName(m), i > 2 ? 'wideonly' : '')), h('button', { class: 'phoneonly', 'aria-current': here === 'more' || here === 'settings' || rest.some(m => m.id === here) ? 'page' : null, onclick: () => open('more') }, icon('more'), h('span', {}, 'More'))),
       h('div', { class: 'topend' }, h('span', { class: 'status ' + link.state, role: 'status' }, status), has('search') && h('button', { class: 'looking', 'aria-label': 'Search', title: 'Search', 'aria-current': here === 'search' ? 'page' : null, onclick: () => { ui.findopen = false; open('search'); } }, icon('search')), tab('settings', 'Settings', 'wideonly'))),
@@ -237,7 +240,7 @@ async function doTapped(tries = 0) {
   const { act: what, tag, at } = await note.json(), [kind, ...rest] = tag.split(':'), date = rest.at(-1);
   if (Date.now() - at > 6e5) return;
   if (kind === 'plan' && what === 'done') {
-    const id = rest.slice(0, -1).join(':'), plan = get(id), done = `done:${id}:${date}`;
+    const id = rest.slice(0, -1).join(':'), plan = planBy(id), done = `done:${id}:${date}`;
     if (plan) { set(done, { type: 'done', on: true }); toast(`Ticked “${plan.title}”`, () => set(done, { on: false })); }
   } else if (kind === 'step' && what === 'done') { const s = get(rest.join(':')); if (s && !s.done) act('goals.finish', rest.join(':')); }
   else if (kind === 'rate') { const id = 'day:' + date, old = get(id)?.rating || 0; set(id, { type: 'day', date, rating: what === 'good' ? 4 : 1 }); pick(date); toast(`${fmt(date, { weekday: 'long' })} is ${levelName(what === 'good' ? 4 : 1).toLowerCase()}`, () => set(id, { rating: old })); }

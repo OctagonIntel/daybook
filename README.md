@@ -61,7 +61,7 @@ select * from sealed.look('<user id>', 'why this is needed');  -- each use is wr
 
 ## Backups
 
-Supabase may pause free projects that go unused, and its free plan may not include backups. **Settings > Download a copy** in the app saves everything to a file, and **Restore a copy** brings it back.
+Supabase may pause free projects that go unused, and its free plan may not include backups. **Settings > Download a copy** in the app saves everything to a file, with a password if you like, and **Restore a copy** brings it back.
 
 ## How modules work together
 
