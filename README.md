@@ -27,9 +27,20 @@ Bao is not an AI. [`public/js/talk.js`](public/js/talk.js) matches words to a fi
 
 His room fills up as you use the app. What he owns is counted from your records each time, so nothing can be lost; only where you put things is saved. Things to chat about live in `public/js/smalltalk.js`: each question has its own answers, and there is no AI.
 
-## Privacy
+He remembers clear statements about you ("I love mangoes", "my cat is called Miso") as ordinary records in your own account. `modules/memory-read.js` decides what counts, the **About you** tab shows all of it, and erasing something empties the record as well as hiding it. The whole feature can be switched off in Settings.
 
-Everything is protected by sign-in and row-level security, but is not encrypted beyond that: whoever runs the Supabase project can read it.
+## Meals
+
+The library (`modules/recipes.js`) holds meals with ingredients and steps, and `modules/starters.js` has simple ones to begin with. **Plan my week** (`modules/meal-plan.js`) fills empty slots by adding up what is at home, what you rate well and what you had recently.
+
+## Privacy and security
+
+[`public/privacy.html`](public/privacy.html) says in plain words what is stored and who can see it. Everything is protected by sign-in and row-level security, but is not encrypted beyond that: whoever runs the Supabase project can read it.
+
+- Each account can only read and change its own rows, signed-out visitors get nothing, and nobody can delete rows through the app (`tests/database.test.mjs`).
+- The page only runs its own scripts, never builds HTML from text, and refuses to run inside another site.
+- Deleted things wait in **Settings > Data and account > Recently deleted** until you empty it.
+- Keep sign-ups closed in Supabase, and use two-step sign-in on your Supabase and GitHub accounts: whoever controls those controls the app.
 
 ## Food data
 
@@ -37,7 +48,7 @@ Everything is protected by sign-in and row-level security, but is not encrypted 
 
 ## Backups
 
-Supabase may pause free projects that go unused, and its free plan may not include backups. **Settings > Download a copy** in the app saves everything to a file.
+Supabase may pause free projects that go unused, and its free plan may not include backups. **Settings > Download a copy** in the app saves everything to a file, and **Restore a copy** brings it back.
 
 ## How modules work together
 

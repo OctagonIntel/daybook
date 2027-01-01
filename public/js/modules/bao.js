@@ -121,9 +121,10 @@ register({
     const next = TREASURES[have.filter(t => TREASURES.includes(t)).length];
     const toggle = t => { const k = t.where || 'head'; set('settings', { type: 'settings', wear: { ...worn, [k]: worn[k] === t.id ? '' : t.id } }); };
     const card = (t, picture) => h('button', { class: 'treasure', 'aria-pressed': String(worn[t.where || 'head'] === t.id), onclick: () => toggle(t) }, picture, h('span', {}, t.name));
-    const list = [can('chat.view') && ['talk', 'Talk'], can('room.view') && ['room', 'Room'], ['wear', 'Wardrobe']].filter(Boolean), tab = list.some(([v]) => v === ui.baotab) ? ui.baotab : list[0][0], talk = tab === 'talk', tabs = list.length > 1 && h('div', { class: 'switch', role: 'group', 'aria-label': 'Show' }, list.map(([v, l]) => h('button', { 'aria-pressed': String(tab === v), onclick: () => { ui.baotab = v; requestRender(); } }, l)));
+    const list = [can('chat.view') && ['talk', 'Talk'], can('room.view') && ['room', 'Room'], ['wear', 'Wardrobe'], can('memory.view') && ['memory', 'About you']].filter(Boolean), tab = list.some(([v]) => v === ui.baotab) ? ui.baotab : list[0][0], talk = tab === 'talk', tabs = list.length > 1 && h('div', { class: 'switch', role: 'group', 'aria-label': 'Show' }, list.map(([v, l]) => h('button', { 'aria-pressed': String(tab === v), onclick: () => { ui.baotab = v; requestRender(); } }, l)));
     if (talk) return h('div', { class: 'page' }, h('div', { class: 'bar' }, h('h2', {}, baoName()), tabs), act('chat.view'));
     if (tab === 'room') return h('div', { class: 'page' }, h('div', { class: 'bar' }, h('h2', {}, baoName()), tabs), act('room.view'));
+    if (tab === 'memory') return h('div', { class: 'page' }, h('div', { class: 'bar' }, h('h2', {}, baoName()), tabs), act('memory.view'));
     return h('div', { class: 'page' }, tabs && h('div', { class: 'bar' }, h('h2', {}, baoName()), tabs),
       h('div', { class: 'meet' }, bao('happy'), h('div', {}, !tabs && h('h2', {}, baoName()),
         h('p', {}, have.length ? `Owns ${have.length} silly ${have.length === 1 ? 'thing' : 'things'}. Tap one to put it on or take it off.` : 'Owns nothing yet, and is fine about it.'),

@@ -51,7 +51,8 @@ export const set = (id, patch) => put({ id, patch });
 export const newId = type => type + ':' + [...crypto.getRandomValues(new Uint8Array(10))].map(b => b.toString(16).padStart(2, '0')).join('');
 
 export function remove(ids, message) {
-  put(...ids.map(id => ({ id, patch: { deleted: true } })));
+  const binned = new Date().toISOString();
+  put(...ids.map(id => ({ id, patch: { deleted: true, binned } })));
   toast(message, () => put(...ids.map(id => ({ id, patch: { deleted: false } }))));
 }
 
@@ -93,15 +94,19 @@ export async function sync() {
     } while (again);
     setLink('online');
   } catch (e) {
-    if (e.signedOut) setLink('locked');
+    if (e.signedOut) { forgetHere(); setLink('locked'); }
     else if (!e.status || e.status >= 500) setLink('offline');
     else setLink('error', e.code === 'PGRST202' || e.code === 'PGRST205' ? 'The database isn’t set up yet. Run supabase/setup.sql in Supabase.' : e.message);
   } finally { busy = false; }
 }
 // For pulling down to refresh: waits until a round that was already running is finished too.
 export async function refresh() { await sync(); while (busy) await new Promise(r => setTimeout(r, 100)); }
+// The server ended this sign-in, perhaps because the device was lost: keep nothing readable here except changes that were
+// never sent. Signing in again brings everything back.
+function forgetHere() { local = { ...blank(), owner: local.owner, outbox: local.outbox }; changed(); document.dispatchEvent(new CustomEvent('signed-out')); }
 export async function signOut() {
   await cloud.signOut();
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith('daybook')) localStorage.removeItem(k); } catch { /* blocked */ }
   local = blank();
   changed();
   setLink('locked');
@@ -110,6 +115,7 @@ setInterval(() => { if (!document.hidden && ['online', 'offline', 'error'].inclu
 addEventListener('online', sync);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
 export const waiting = () => local.outbox.length;
+export const everything = () => Object.values(local.records); // deleted ones too
 export const exportData = () => JSON.stringify({ exported: new Date().toISOString(), records: Object.values(local.records) }, null, 1);
 
 // ---------- DOM ----------

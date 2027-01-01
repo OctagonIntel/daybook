@@ -99,7 +99,7 @@ export function read(raw, { now, things = {}, levels = [] }) {
   if (/^undo\b|^(put|change|take) (it|that) back/.test(t)) return { do: 'undo' };
   if (/\b(check.?in|weekly review|review (my|the) week|look back)\b/.test(t)) return { do: 'checkin' };
   if (!/\b(how (much|long|many)|target|aim)\b/.test(t) && (/^(start|begin|let's|time to|i want to|i'm going to|help me)?\s*(a )?(study|studying|focus|revise|revision)( session| timer| time)?\b/.test(t) || /\bstart .*\b(study|focus|session|timer)\b/.test(t))) return { do: 'study', goal: find(t.replace(/\b(start|study\w*|focus|session|timer|for)\b/g, ''), things.goals || [])[0], minutes: Number(t.match(/\b(\d{2,3})\s?(m|min|mins|minutes)\b/)?.[1]) || 0 };
-  if ((m = t.match(/^(?:note|write down|make a note|jot down|remember)(?: that)?:?\s+(.{2,})/))) return { do: 'note', text: keep(m[1]) };
+  if ((m = t.match(/^(?:note|write down|make a note|jot down|remember(?! to\b))(?: that)?:?\s+(.{2,})/))) return { do: 'note', text: keep(m[1]) };
   if ((m = t.match(/^(?:move|push|shift|postpone|delay|reschedule|change|set)\s+(.+)/))) {
     const d = when(m[1], now), to = d && find(d.rest.replace(/\b(to|by|until|till|back)\b/g, ''), open);
     if (d) return { do: 'move', date: d.date, loose: d.loose, item: to[0], others: to.slice(1, 4), text: d.rest };
@@ -112,7 +112,7 @@ export function read(raw, { now, things = {}, levels = [] }) {
   if (sport && spent && !/^(remind|plan|schedule|i need to|i have to)/.test(t) && (when(t, now)?.date || now) <= now) return { do: 'train', date: when(t, now)?.date || now, kind: sport[1], minutes: Math.round(spent[1] === 'half an' ? 30 : (num(spent[1]) || 1) * (/^h/.test(spent[2]) ? 60 : 1)), effort: /\b(hard|tough|brutal)\b/.test(t) ? 3 : /\b(easy|light|gentle)\b/.test(t) ? 1 : 2 };
   if (!ask && ((m = t.match(/^(?:i(?:'ve| have)? ?)?(?:just |already |finally )?(?:finished|done|did|completed|complete|tick off|tick|mark off|mark|check off|finish)(?: with)?\s+(.+?)(?: as done| off)?$/)) || (m = t.match(/^(.+?) (?:is|are|has been) (?:done|finished|complete|completed)$/)))) { const got = find(m[1], open); return { do: 'done', item: got[0], others: got.slice(1, 4), text: m[1] }; }
   if (!ask && /^i(?:'ve| have)? ?(just |already |finally )?\w+(ed|nt|ght|d)\b/.test(t)) { const got = find(t.replace(/^i(?:'ve| have)? ?/, ''), open, 0.66); if (got[0]) return { do: 'done', item: got[0], others: got.slice(1, 4), text: t, unsure: true }; }
-  if ((m = t.match(/^(?:remind me(?: to| about)?|don't let me forget(?: to)?|plan|schedule|add|book|put|i need to|i have to|i must|i should|i've got to|i gotta)\s+(.+)/))) {
+  if ((m = t.match(/^(?:remind me(?: to| about)?|remember to|don't let me forget(?: to)?|plan|schedule|add|book|put|i need to|i have to|i must|i should|i've got to|i gotta)\s+(.+)/))) {
     const p = plain(m[1], now);
     if (p.title) return { do: 'plan', title: keep(p.title), date: p.date, time: p.time, dated: p.dated };
   }
