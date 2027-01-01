@@ -1,17 +1,18 @@
 // Themes and display choices, applied as CSS variables.
 import { settings } from './core.js';
+import { heatOf } from './blend.js';
 
-// hue and tint colour the background; accent is for buttons and progress ('' follows the text colour); heat is Rough to Great.
-// Heat runs dark to light in even steps and stays muted, so a full month reads as one picture. The ids are what gets saved: keep them.
+// hue and tint colour the background; accent is for buttons and progress ('' follows the text colour); heat colours the days.
+// Heat is one blend per theme (see blend.js), so a full month reads as one picture. The ids are what gets saved: keep them.
 export const THEMES = {
-  ember: { name: 'Persimmon', about: 'Dried fruit and warm paper', hue: 60, tint: 0.008, accent: '#9a5f4c', heat: ['#54485a', '#8a6674', '#b98479', '#d9ab85', '#eccf98'] },
-  tram: { name: 'Ding Ding', about: 'The old green tram at dusk', hue: 155, tint: 0.006, accent: '#4b7a66', heat: ['#3f4a45', '#557a69', '#7fa38d', '#b3c8ac', '#e6dba8'] },
-  matcha: { name: 'Matcha', about: 'Whisked, not too sweet', hue: 120, tint: 0.014, accent: '#6b7d48', heat: ['#48503f', '#6b7859', '#93a077', '#bac49b', '#dde1b6'] },
-  milktea: { name: 'Milk tea', about: 'Strong tea, soft light', hue: 70, tint: 0.016, accent: '#8a6a50', heat: ['#4f4139', '#7c6454', '#a88a72', '#cfb497', '#ead9b4'] },
-  peony: { name: 'Lychee', about: 'Pink skin, pale fruit', hue: 10, tint: 0.01, accent: '#9c6070', heat: ['#574853', '#8a6977', '#b98a95', '#dab1b2', '#f0d3c4'] },
-  plum: { name: 'Taro', about: 'Purple, but sleepy', hue: 315, tint: 0.011, accent: '#77689a', heat: ['#4b4656', '#6f6683', '#978cab', '#beb4cb', '#ddd2e4'] },
-  mango: { name: 'Mango pudding', about: 'Late summer, in a cup', hue: 85, tint: 0.014, accent: '#8d6d2f', heat: ['#5b4d42', '#8a6e4b', '#bf9a5c', '#dcbd78', '#eedb9c'] },
-  ink: { name: 'Newspaper', about: 'No colour, all calm', hue: 75, tint: 0.004, accent: '', heat: ['#45423f', '#6c6864', '#97928c', '#c0bbb4', '#dedad2'] },
+  ember: { name: 'Persimmon', about: 'Dried fruit and warm paper', hue: 60, tint: 0.008, accent: '#9a5f4c', heat: { from: 20, to: 58, strong: 0.105 } },
+  tram: { name: 'Ding Ding', about: 'The old green tram at dusk', hue: 155, tint: 0.006, accent: '#4b7a66', heat: { from: 172, to: 150, strong: 0.07 } },
+  matcha: { name: 'Matcha', about: 'Whisked, not too sweet', hue: 120, tint: 0.014, accent: '#6b7d48', heat: { from: 128, to: 112, strong: 0.085 } },
+  milktea: { name: 'Milk tea', about: 'Strong tea, soft light', hue: 70, tint: 0.016, accent: '#8a6a50', heat: { from: 50, to: 68, strong: 0.06 } },
+  peony: { name: 'Lychee', about: 'Pink skin, pale fruit', hue: 10, tint: 0.01, accent: '#9c6070', heat: { from: -10, to: 18, strong: 0.1 } },
+  plum: { name: 'Taro', about: 'Purple, but sleepy', hue: 315, tint: 0.011, accent: '#77689a', heat: { from: 325, to: 306, strong: 0.095 } },
+  mango: { name: 'Mango pudding', about: 'Late summer, in a cup', hue: 85, tint: 0.014, accent: '#8d6d2f', heat: { from: 52, to: 76, strong: 0.115 } },
+  ink: { name: 'Newspaper', about: 'No colour, all calm', hue: 75, tint: 0.004, accent: '', heat: { from: 70, to: 80, strong: 0.007 } },
 };
 const light = hex => { const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
 const contrast = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
@@ -38,11 +39,11 @@ export function applyLooks() {
   if (now === last) return;
   last = now;
   const vars = {
-    ...paper(t, dark),
+    ...paper(t, dark), blank: dark ? `oklch(0.222 ${(t.tint * 1.05).toFixed(4)} ${t.hue})` : `oklch(0.981 ${(t.tint * 0.6).toFixed(4)} ${t.hue})`,
     r: { square: '2px', round: '18px' }[s.corners] || '8px', card: { square: '3px', round: '26px' }[s.corners] || '14px', gap: { tight: '.72', airy: '1.3' }[s.space] || '1',
     font: { serif: '"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif', rounded: 'ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", Nunito, "Segoe UI Variable Text", system-ui, sans-serif', mono: 'ui-monospace, "Cascadia Code", Consolas, Menlo, monospace' }[s.font] || '"Segoe UI Variable Text", "Avenir Next", "Segoe UI", Roboto, system-ui, sans-serif',
   };
-  t.heat.forEach((x, i) => { vars[`h${i + 1}`] = x; vars[`on${i + 1}`] = textOn(x); });
+  heatOf(t, dark).forEach((x, i) => { vars[`h${i + 1}`] = x; vars[`on${i + 1}`] = textOn(x); });
   for (const [k, v] of Object.entries(vars)) root.style.setProperty('--' + k, v);
   root.style.colorScheme = dark ? 'dark' : 'light';
   root.style.fontSize = { small: '15px', large: '18px', huge: '20px' }[s.size] || '16px';

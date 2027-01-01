@@ -1,6 +1,6 @@
 // Insights: how things are going, one chapter at a time. What it says depends on how long you've used the app,
 // which parts you use, and which goals you've set. Each module writes its own chapter through report().
-import { register, h, ui, all, today, addDays, range, fmt, weekday, daysBetween, signals, measures, enabled, moduleName, requestRender } from '../core.js';
+import { register, h, ui, all, today, addDays, range, fmt, weekday, daysBetween, signals, measures, enabled, moduleName, can, act, requestRender } from '../core.js';
 import { ratingOf, levelName } from './rating.js';
 import { columns } from './chart.js';
 
@@ -77,6 +77,7 @@ register({
       h('p', { class: 'headline' }, headline),
       next.length > 0 && h('section', { class: 'block' }, h('h3', {}, 'Worth doing next'), h('ul', { class: 'says' }, next.map(t => h('li', {}, h('span', {}, t.text), h('button', { k: 'next' + t.text, onclick: () => { if (t.run) return t.run(); ui.view = t.go; requestRender(); scrollTo(0, 0); } }, t.label))))),
       chapters.length > 0 && h('section', { class: 'block' }, h('h3', {}, `The last ${plural(span.length, 'day')}`), h('div', { class: 'chapters' }, chapters.map(c => h('button', { onclick: () => { ui.chapter = c.id; requestRender(); scrollTo(0, 0); } }, h('span', { class: 'meta' }, c.name), h('strong', {}, c.line), facts(c)[0] && h('span', {}, facts(c)[0]))))),
+      can('year.play') && h('div', { class: 'row block' }, h('button', { onclick: () => act('year.play') }, `Play your ${today().slice(0, 4)} so far`), today().slice(5) < '03-01' && h('button', { onclick: () => act('year.play', String(today().slice(0, 4) - 1)) }, `Look back at ${today().slice(0, 4) - 1}`)),
       later.length > 0 && h('section', { class: 'block' }, h('h3', {}, 'Coming as you go'), h('ul', { class: 'facts' }, later.map(t => h('li', {}, t)))));
   },
 });

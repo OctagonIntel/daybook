@@ -25,6 +25,8 @@ The app works out the next 30 days of reminders and hands the finished list to t
 
 Bao is not an AI. [`public/js/talk.js`](public/js/talk.js) matches words to a fixed list of requests, questions and replies, and `modules/chat.js` looks things up and makes the changes. To teach him something, add a pattern and some lines there. What you type stays in the app.
 
+His room fills up as you use the app. What he owns is counted from your records each time, so nothing can be lost; only where you put things is saved. Things to chat about live in `public/js/smalltalk.js`: each question has its own answers, and there is no AI.
+
 ## Privacy
 
 Everything is protected by sign-in and row-level security, but is not encrypted beyond that: whoever runs the Supabase project can read it.

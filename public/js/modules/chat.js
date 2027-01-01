@@ -7,6 +7,7 @@ import { ratingOf, levelName, LEVELS } from './rating.js';
 import { pointsOn } from './training.js';
 import { studiedFor, aim } from './study.js';
 import { length } from './study-clock.js';
+import { TOPICS, GAMES, MORE } from '../smalltalk.js';
 import { read, level, yes, no, skip, stop, clean, when, block, LINES } from '../talk.js';
 
 const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -80,7 +81,31 @@ function feedback() {
 const nextSteps = () => journeys().filter(g => !g.done).map(g => ({ g, s: status(g).next })).filter(x => x.s).sort((a, b) => (a.s.date || '9').localeCompare(b.s.date || '9'));
 const dayChips = pick => range(today(), addDays(today(), 6)).map(d => chip(d === today() ? 'Today' : d === addDays(today(), 1) ? 'Tomorrow' : fmt(d, { weekday: 'long' }), () => pick(d)));
 
+// ---------- talking for fun ----------
+const topicChips = () => [...TOPICS.map(t => chip(t.name, () => topic(t.id))), chip('Rock, paper, scissors', () => game())];
+// Questions come round in turn and are remembered on this visit, so you don't get the same one twice in a row.
+function topic(id, before = '') {
+  const c = chat(), t = TOPICS.find(x => x.id === id), i = c.used['topic' + id] ?? Math.floor(Math.random() * t.asks.length), a = t.asks[i % t.asks.length];
+  c.used['topic' + id] = i + 1; c.topic = { id, a };
+  bot(`${before} ${a.q}`.trim(), [...a.picks.map(([l, r]) => chip(l, () => { me(l); told(r); })), chip('Something else', () => { c.topic = null; bot('What do you fancy?', topicChips()); })]);
+}
+function told(reply, text) {
+  const c = chat(), { id, a } = c.topic || {};
+  c.topic = null;
+  bot(`${reply} ${MORE[c.log.length % MORE.length]}`, [chip('Go on', () => topic(id)), chip('New topic', () => bot('What do you fancy?', topicChips())), text && a?.keep && chip('Keep it in today’s note', () => bot(note(text), [UNDO()]))], 'love');
+}
+function game(before = '') {
+  bot(`${before} Rock, paper or scissors?`.trim(), Object.keys(GAMES).map(mine => chip(mine.replace(/^./, x => x.toUpperCase()), () => {
+    const his = ['rock', 'paper', 'scissors'][Math.floor(Math.random() * 3)], c = chat(), s = (c.score ||= [0, 0]), won = GAMES[his].toLowerCase() === mine, tie = his === mine;
+    me(mine.replace(/^./, x => x.toUpperCase())); if (!tie) s[won ? 0 : 1]++;
+    bot(`${his.replace(/^./, x => x.toUpperCase())}! ${tie ? 'A tie. We think alike.' : won ? 'You win. I have no fingers, so I want that noted.' : 'I win! I’ve been practising in the steamer.'} ${s[0]} to you, ${s[1]} to me.`, [chip('Again', () => game()), chip('Enough', () => bot('Good game. Well, a game.'))], tie ? 'happy' : won ? 'wait' : 'party');
+  })));
+}
+
 const ANSWERS = {
+  talk: () => ['I’d love that. Pick something, or just answer however you like.', topicChips()],
+  game: () => { setTimeout(() => game(), 0); return ['Oh, I’m ready.']; },
+  cook: () => { const l = act('meals.home') || []; return [l.length ? (l[0].need.length ? `Closest is ${l[0].m.title}. You have ${l[0].have} of ${l[0].total} things, and need ${list(l[0].need.slice(0, 3))}.` : `${list(l.filter(x => !x.need.length).slice(0, 3).map(x => x.m.title))}. Everything for ${l.filter(x => !x.need.length).length > 1 ? 'those' : 'that'} is at home.`) : 'I can’t match a meal to your kitchen yet. Give a meal its ingredients, and tell Food what’s at home.', [go('Open Meals', 'meals')]]; },
   help: () => ['I can look things up and change them. Try “what’s next”, “how’s my week”, “rate today good”, “remind me to call Sam on Tuesday at 3pm”, “move the CV step to March”, “finished enrolling”, “add milk to my shopping list”, “ran 30 minutes” or “start studying”. If I don’t understand, I’ll say so.', [sayChip('What’s next?'), chip('Weekly check-in', () => startCheckin())]],
   day: ({ date = today() }) => { const plans = plansOn(date).filter(p => !isDone(p, date)), due = (act('goals.steps') || []).filter(s => s.date === date && !s.done && !s.loose), all = [...plans.map(p => (p.time ? `${p.time} ` : '') + p.title), ...due.map(s => s.title)]; return [all.length ? `${dayName(date).replace(/^./, c => c.toUpperCase())}: ${list(all.slice(0, 6))}${all.length > 6 ? ` and ${all.length - 6} more` : ''}.` : `Nothing planned ${date === today() ? 'for the rest of today' : 'for ' + dayName(date)}. Suspiciously peaceful.`, all.length ? [] : [sayChip('What’s next?')]]; },
   next: () => { const plans = plansOn(today()).filter(p => !isDone(p, today())), n = nextSteps()[0]; if (plans.length) return [`First today: ${plans[0].title}${plans[0].time ? ` at ${plans[0].time}` : ''}.${n ? ` After that, ${n.s.title} for ${n.g.title}.` : ''}`, [chip('Done it', () => bot(finish({ ...plans[0], kind: 'plan', date: today() }), [UNDO()], 'party'))]]; if (!n) return ['You have no open steps. Either you’re finished or we need a new goal.', [go('Open Goals', 'goals')]]; return [`${n.s.title}, for ${n.g.title}${n.s.date ? n.s.date < today() ? `. It was due ${away(n.s.date)}, so this is a good day for it` : `. It’s due ${n.s.loose ? 'by the end of ' + fmt(n.s.date, { month: 'long' }) : away(n.s.date)}` : ''}.`, [chip('Put it on a day', () => bot('Which day?', dayChips(d => bot(plan(n.s.title, d), [UNDO()])))), can('study.start') && n.g.area === 'education' && chip('Study now', () => act('study.start', { goal: n.g.id, step: n.s.id }))]]; },
@@ -176,6 +201,7 @@ function startCheckin(only) {
   if (!can('chat.view')) return;
   ui.view = 'bao'; ui.baotab = 'talk';
   const c = chat();
+  c.topic = null;
   c.flow = { list: questions(only), i: 0, misses: 0, only };
   if (!c.flow.list.length) { c.flow = null; return bot('Nothing to sort out. Suspicious, but nice.'); }
   if (!only) c.log.push({ who: 'bao', text: 'Kettle’s on. Two minutes, and you can skip anything.', chips: [], mood: 'happy' });
@@ -202,6 +228,8 @@ function answer(text) {
   const t = text.trim(), f = chat().flow;
   if (!t) return;
   me(t);
+  // Mid-chat, anything that isn't a clear request is an answer to his question.
+  if (!f && chat().topic) { const r = read(t, { now: today(), things: items(), levels: settings().words || [] }); if (['lost', 'chat'].includes(r.do) && !['ill', 'panic', 'sad', 'angry', 'bye'].includes(r.id)) { const { a } = chat().topic, pick = a.picks.find(([l]) => clean(l) === clean(t)); return told(pick ? pick[1] : a.any[t.length % a.any.length], t); } chat().topic = null; }
   if (!f) return respond(t);
   // In the middle of a question: the answer first, then anything else you might have meant.
   if (/^undo\b/i.test(t)) { undo(); return bot(f.now.ask, f.now.chips); }
@@ -217,7 +245,7 @@ function answer(text) {
 }
 
 // The one-line box on the calendar: same words, same answers, shown under it instead of in the chat.
-const tell = text => { if (chat().flow) return answer(text); me(text); respond(text); };
+const tell = text => { if (chat().flow || chat().topic) return answer(text); me(text); respond(text); };
 function quick() {
   const field = h('input', { k: 'tell', maxlength: 500, autocomplete: 'off', enterkeyhint: 'send', 'aria-label': `Tell ${baoName()}`, placeholder: 'Dentist Friday 3pm, or buy milk' }), last = ui.told && chat().log.findLast(m => m.who === 'bao');
   return h('div', { class: 'tell' }, h('form', { onsubmit: e => { e.preventDefault(); const t = field.value.trim(); field.value = ''; settle(field); if (!t) return; ui.told = true; tell(t); } }, field, h('button', { class: 'primary', 'aria-label': 'Send' }, '↑')),
@@ -226,7 +254,7 @@ function quick() {
 
 function view() {
   const c = chat();
-  if (!c.log.length) c.log.push({ who: 'bao', text: get(thisWeek())?.finished ? 'Hello! What do you need?' : 'Hello! Want to do the weekly check-in, or just talk?', chips: [!get(thisWeek())?.finished && chip('Weekly check-in', () => startCheckin()), sayChip('What’s next?'), sayChip('How’s my week?'), sayChip('Tell me a joke')].filter(Boolean), mood: 'happy' });
+  if (!c.log.length) c.log.push({ who: 'bao', text: get(thisWeek())?.finished ? 'Hello! What do you need?' : 'Hello! Want to do the weekly check-in, or just talk?', chips: [!get(thisWeek())?.finished && chip('Weekly check-in', () => startCheckin()), sayChip('What’s next?'), sayChip('How’s my week?'), sayChip('Let’s chat')].filter(Boolean), mood: 'happy' });
   const field = h('input', { k: 'chat', maxlength: 500, autocomplete: 'off', enterkeyhint: 'send', 'aria-label': `Message ${baoName()}`, placeholder: c.flow ? 'Answer, or say “skip”' : 'Ask, tell or boss me about' }), from = c.seen;
   c.seen = c.log.length;
   const latest = c.log.findLastIndex(m => m.who === 'bao');

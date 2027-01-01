@@ -16,6 +16,9 @@ import './modules/training.js';
 import './modules/study.js';
 import './modules/chat.js';
 import './modules/insights.js';
+import './modules/room.js';
+import './modules/memories.js';
+import './pull.js';
 // To add a module: create modules/yours.js, call register({...}) in it, and import it here.
 
 const has = id => enabled().some(m => m.id === id);
@@ -33,28 +36,27 @@ function arrows(e) {
   pick(addDays(ui.date, step));
   setTimeout(() => document.querySelector('.cell[aria-pressed=true]')?.focus(), 20);
 }
-function monthView() {
-  return [
-    h('div', { class: 'names', 'aria-hidden': 'true' }, weekdays('short')),
-    h('div', { class: 'month', onkeydown: arrows }, grid(ui.month).map(d => {
+const monthView = () => [h('div', { class: 'names', 'aria-hidden': 'true' }, weekdays('short')), h('div', { class: 'sheets' }, monthGrid(ui.month))];
+function monthGrid(month) {
+  return h('div', { class: 'month', onkeydown: arrows }, grid(month).map(d => {
       const marks = enabled().flatMap(m => m.marks?.(d) || []);
       return h('button', {
-        class: `cell heat${heat(d)}` + (d.slice(0, 7) !== ui.month.slice(0, 7) ? ' out' : '') + (d === today() ? ' now' : ''),
-        k: 'c' + d, tabindex: d === ui.date || (ui.date.slice(0, 7) !== ui.month.slice(0, 7) && d === ui.month) ? 0 : -1,
+        class: `cell heat${heat(d)}` + (d.slice(0, 7) !== month.slice(0, 7) ? ' out' : '') + (d === today() ? ' now' : ''),
+        k: 'c' + d, tabindex: d === ui.date || (ui.date.slice(0, 7) !== month.slice(0, 7) && d === month) ? 0 : -1,
         'aria-pressed': String(d === ui.date), 'aria-label': describe(d) + (marks.length ? `, ${marks.length} ${marks.length === 1 ? 'entry' : 'entries'}` : ''), onclick: () => pick(d),
       },
         h('span', { class: 'num' }, String(Number(d.slice(8)))),
         settings().titles && h('span', { class: 'titles' }, marks.slice(0, 3).map(m => h('span', { class: m.kind + (m.done ? ' did' : '') }, m.text)), marks.length > 3 && h('span', { class: 'extra' }, `+${marks.length - 3} more`)),
         !settings().nostickers && stickerOn(d) && sticker(stickerOn(d)),
         !settings().nodots && h('span', { class: 'dots' + (settings().titles ? ' alsotitles' : '') }, [...new Set(marks.map(m => (m.big ? 'finish' : m.kind)).filter(k => ['plan', 'goal', 'finish'].includes(k)))].map(k => h('i', { class: k }))));
-    })),
-  ];
+    }));
 }
 function yearView() {
   const year = ui.month.slice(0, 4);
   const rated = range(year + '-01-01', year + '-12-31').map(heat).filter(Boolean);
   return [
     h('p', { class: 'meta' }, rated.length ? `${rated.length} ${rated.length === 1 ? 'day' : 'days'} rated, averaging ${(rated.reduce((a, b) => a + b, 0) / rated.length).toFixed(1)} out of 5.` : 'No days rated this year yet.'),
+    can('year.play') && h('button', { class: 'playyear', onclick: () => act('year.play', year) }, can('bao.on') && bao('party'), h('span', {}, h('strong', {}, year < today().slice(0, 4) ? `Look back at ${year}` : `${year} so far`), h('span', { class: 'meta' }, 'Your year as a little story'))),
     h('div', { class: 'year' }, Array.from({ length: 12 }, (_, i) => addMonths(year + '-01-01', i)).map(m => h('section', {},
       h('button', { class: 'quiet monthname', onclick: () => { ui.month = m; ui.mode = 'month'; requestRender(); } }, fmt(m, { month: 'long' })),
       h('div', { class: 'mini' }, grid(m).map(d => d.slice(0, 7) !== m.slice(0, 7) ? h('span') : h('button', {
@@ -77,11 +79,40 @@ function section(m) {
   if (m.open) return h('section', {}, h('h3', {}, title), body);
   return h('details', { class: 'fold', open: ui.open[key] ?? !!m.urgent?.(ui.date), ontoggle: e => { if ((ui.open[key] ?? !!m.urgent?.(ui.date)) !== e.target.open) ui.open[key] = e.target.open; } }, h('summary', {}, h('span', {}, title), h('span', { class: 'meta' }, m.brief?.(ui.date) || '')), h('div', { class: 'foldbody' }, body));
 }
-// Sliding a finger sideways over the calendar turns the page.
-let from = null;
+// Sliding a finger sideways over the calendar turns the page. The month moves with the finger, with its neighbour beside it.
+const still = matchMedia('(prefers-reduced-motion: reduce)'), GAP = 12;
+let hand = null;
+function beside(n) {
+  hand.next?.remove(); hand.n = n;
+  hand.next = monthGrid(addMonths(ui.month, n)); hand.next.classList.add('beside'); hand.next.inert = true;
+  hand.next.style.left = `${n * (hand.width + GAP)}px`; hand.box.append(hand.next);
+}
 const swipe = move => ({
-  ontouchstart: e => { from = e.touches.length === 1 && e.target.closest('.month, .year') ? [e.touches[0].clientX, e.touches[0].clientY] : null; },
-  ontouchend: e => { if (!from) return; const t = e.changedTouches[0], x = t.clientX - from[0], y = t.clientY - from[1]; from = null; if (Math.abs(x) > 56 && Math.abs(x) > Math.abs(y) * 1.8) move(x < 0 ? 1 : -1); },
+  ontouchstart: e => {
+    const area = e.touches.length === 1 && !hand?.busy && e.target.closest('.month, .year');
+    hand = area ? { x: e.touches[0].clientX, y: e.touches[0].clientY, at: e.timeStamp, box: area.closest('.sheets'), width: area.offsetWidth, dx: 0 } : hand?.busy ? hand : null;
+  },
+  ontouchmove: e => {
+    if (!hand || hand.busy) return;
+    const x = e.touches[0].clientX - hand.x, y = e.touches[0].clientY - hand.y;
+    if (!hand.on) { if (Math.abs(x) < 8 && Math.abs(y) < 8) return; if (Math.abs(x) < Math.abs(y) * 1.2) { hand = null; return; } hand.on = true; hand.box?.classList.add('sliding'); }
+    hand.dx = x;
+    if (!hand.box || still.matches || !x) return;
+    if (hand.n !== (x < 0 ? 1 : -1)) beside(x < 0 ? 1 : -1);
+    hand.box.style.transform = `translateX(${x}px)`;
+  },
+  ontouchend: e => {
+    if (!hand?.on || hand.busy) { if (!hand?.busy) hand = null; return; }
+    const { dx, box, width, next, n } = hand, quick = Math.abs(dx) / (e.timeStamp - hand.at) > 0.35, go = Math.abs(dx) > (quick ? 24 : width * 0.3);
+    if (!next) { hand = null; if (go) move(dx < 0 ? 1 : -1); return; }
+    hand.busy = true;
+    if (go) document.querySelector('.stepmonth h2').textContent = fmt(addMonths(ui.month, n), { month: 'long', year: 'numeric' });
+    const time = { duration: go ? 190 : 160, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'forwards' };
+    if (go) box.animate([{ height: `${box.offsetHeight}px` }, { height: `${next.offsetHeight}px` }], time);
+    const done = () => { if (!hand) return; hand = null; if (go) return move(n); next.remove(); box.classList.remove('sliding'); box.style.transform = ''; };
+    box.animate([{ transform: `translateX(${dx}px)` }, { transform: `translateX(${go ? -n * (width + GAP) : 0}px)` }], go ? time : { ...time, fill: 'none' }).finished.then(done, done);
+  },
+  ontouchcancel: () => { if (!hand || hand.busy) return; hand.next?.remove(); hand.box?.classList.remove('sliding'); if (hand.box) hand.box.style.transform = ''; hand = null; },
 });
 function calendarPage() {
   const year = ui.mode === 'year';
@@ -101,7 +132,7 @@ function calendarPage() {
     h('aside', { class: 'day', 'aria-label': 'Selected day' },
       h('header', {}, h('p', { class: 'meta' }, ui.date === today() ? 'Today' : fmt(ui.date, { year: 'numeric' })), h('h2', {}, fmt(ui.date, { weekday: 'long', day: 'numeric', month: 'long' }))),
       enabled().filter(m => m.day).sort((a, b) => !!b.open - !!a.open).map(section)),
-    !year && comingUp());
+    !year && h('div', { class: 'beneath' }, can('memory.card') && act('memory.card'), comingUp()));
 }
 
 async function leave() { ui.leaving = false; ui.view = 'calendar'; ui.chat = null; await turnOff(); signOut(); }
