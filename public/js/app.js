@@ -8,10 +8,13 @@ import { bao, sticker } from './modules/bao.js';
 import { plansOn, isDone } from './modules/plans.js';
 import { dueOn, finishOn } from './modules/journeys.js';
 import { updatePal } from './pal.js';
+import { turnOff } from './reminders.js';
 import './modules/meals.js';
 import './modules/goals.js';
 import './modules/food.js';
 import './modules/training.js';
+import './modules/study.js';
+import './modules/chat.js';
 import './modules/insights.js';
 // To add a module: create modules/yours.js, call register({...}) in it, and import it here.
 
@@ -94,7 +97,7 @@ function calendarPage() {
       enabled().filter(m => m.day).sort((a, b) => !!b.open - !!a.open).map(section)));
 }
 
-function leave() { ui.leaving = false; ui.view = 'calendar'; signOut(); }
+async function leave() { ui.leaving = false; ui.view = 'calendar'; ui.chat = null; await turnOff(); signOut(); }
 
 function signInPage() {
   const email = h('input', { k: 'email', type: 'email', autocomplete: 'username', required: true });
@@ -124,6 +127,7 @@ const ICONS = {
   shopping: 'M3 11h18a9 9 0 0 1-5 8H8a9 9 0 0 1-5-8zM9 3v4M14 3v4',
   insights: 'M5 20v-7M12 20V5M19 20v-10',
   training: 'M4 9v6M7 6v12M17 6v12M20 9v6M7 12h10',
+  study: 'M4 5c4-1 6 0 8 2 2-2 4-3 8-2v13c-4-1-6 0-8 2-2-2-4-3-8-2zM12 7v13',
   bao: 'M12 4c1 2 8 3 8 10 0 4-4 6-8 6s-8-2-8-6c0-7 7-8 8-10zM9 13v.5M15 13v.5M10.500 16c1 1 2 1 3 0',
   more: 'M5 12h.1M12 12h.1M19 12h.1',
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
@@ -159,4 +163,15 @@ sync();
 let day = today();
 setInterval(() => { if (today() !== day) { if (ui.date === day) pick(today()); day = today(); requestRender(); } }, 30000);
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.addEventListener('message', e => { if (e.data?.view) show(e.data.view); });
+}
+// A tapped reminder says which page it's about.
+function show(view) {
+  ui.started = true; ui.view = view; ui.edit = null;
+  if (view === 'bao') ui.baotab = 'talk';
+  if (view === 'calendar') pick(today()); else requestRender();
+}
+const asked = new URLSearchParams(location.search).get('view');
+if (asked) { history.replaceState(null, '', location.pathname); show(asked); }

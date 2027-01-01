@@ -13,6 +13,18 @@ It is a static site. Supabase handles sign-in and stores the data, and each devi
 5. **Publish.** Push to GitHub, then set **Settings > Pages > Source** to **GitHub Actions**. Each push to `main` runs the tests and publishes the `public` folder. Free GitHub accounts need the repo to be public for this. To keep it private, connect it to another static host and serve `public`.
 6. **Phone.** Open the site, sign in, and choose **Add to Home Screen**.
 
+### Reminders (optional)
+
+1. In the **SQL Editor**, run all of [`supabase/reminders.sql`](supabase/reminders.sql). If you use your own project, change the project address near the end first.
+2. Under **Edge Functions**, deploy a function named `remind` with the contents of [`supabase/functions/remind/index.ts`](supabase/functions/remind/index.ts), and turn off **Verify JWT** for it. It holds no secrets, can't read the database, and only contacts the browsers' own push services.
+3. In the app, open **Settings > Reminders** on each device. An iPhone needs Daybook on the home screen first.
+
+The app works out the next 30 days of reminders and hands the finished list to the database, which checks it once a minute. Message text is encrypted so only your browser can read it on the way.
+
+## Bao
+
+Bao is not an AI. [`public/js/talk.js`](public/js/talk.js) matches words to a fixed list of requests, questions and replies, and `modules/chat.js` looks things up and makes the changes. To teach him something, add a pattern and some lines there. What you type stays in the app.
+
 ## Privacy
 
 Everything is protected by sign-in and row-level security, but is not encrypted beyond that: whoever runs the Supabase project can read it.
@@ -41,6 +53,6 @@ To add one, create a file there, call `register({ id, name, about, signals, meas
 
 ```
 npm install
-npm test        # runs setup.sql on a local Postgres and checks the access rules
+npm test        # checks the database rules on a local Postgres, reminders, the study clock and what Bao understands
 npm run dev     # the app with a throwaway database at http://localhost:8421
 ```
