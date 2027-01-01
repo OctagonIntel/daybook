@@ -41,7 +41,14 @@ The library (`modules/recipes.js`) holds meals with ingredients and steps, and `
 
 ## Privacy and security
 
-[`public/privacy.html`](public/privacy.html) says in plain words what is stored and who can see it. Everything is protected by sign-in and row-level security, but is not encrypted beyond that: whoever runs the Supabase project can read it.
+[`public/privacy.html`](public/privacy.html) says in plain words what is stored and who can see it. [`public/terms.html`](public/terms.html) holds the terms of use.
+
+What people write is scrambled before it is stored, so the tables show nothing readable. The key, named `daybook`, sits in Supabase Vault. **Never delete it: without it nobody's entries can be read again**, and a project restored somewhere else needs the same key. Whoever runs the project can still unlock entries, but should only do it when there is no other way:
+
+```sql
+select * from sealed.look('<user id>', 'why this is needed');  -- each use is written down in sealed.looks
+```
+
 
 - Each account can only read and change its own rows, plus what someone chose to share with it, signed-out visitors get nothing, and nobody can delete rows through the app (`tests/database.test.mjs`).
 - The page only runs its own scripts, never builds HTML from text, and refuses to run inside another site.
@@ -79,3 +86,7 @@ npm run dev     # the app with a throwaway database at http://localhost:8421 (te
 ## Bao, icons and notification pictures
 
 Bao is drawn in `public/js/bao-art.js`. The app icons and the pictures in `public/notes` are made from the same drawing, so after changing him run `node tools/pictures.mjs "<path to Chrome or Edge>"`. What each kind of reminder shows, and its buttons, is set at the bottom of `public/sw.js`.
+
+## Ownership
+
+© 2027 OctagonIntel. All rights reserved. The code is public so the app can be hosted from here, but it is not open source: see [`LICENSE`](LICENSE). Ask before using any of it, including setting up your own copy.

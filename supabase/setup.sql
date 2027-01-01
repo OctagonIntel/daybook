@@ -1,41 +1,96 @@
--- Daybook database setup. Paste into Supabase > SQL Editor and run. Safe to run again.
+-- Daybook database setup. Paste into Supabase > SQL Editor and run. Safe to run again, and it moves an older, readable table across.
+create extension if not exists pgcrypto with schema extensions;
+create extension if not exists supabase_vault with schema vault;
 
-create table if not exists public.records (
-  user_id uuid   not null default auth.uid() references auth.users (id) on delete cascade,
-  id      text   not null check (length(id) between 1 and 300),
-  data    jsonb  not null default '{}' check (jsonb_typeof(data) = 'object' and length(data::text) < 100000),
-  rev     bigint not null,
-  primary key (user_id, id)
+-- What people write is stored scrambled, in a schema the API can't reach. Looking through the tables shows nothing readable.
+-- The key is in Supabase Vault, so whoever runs the project can still unlock things, but only on purpose: see sealed.look below.
+create schema if not exists sealed;
+revoke all on schema sealed from public, anon, authenticated;
+create table if not exists sealed.records (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  mark bytea not null, -- a fingerprint of the record's id, because ids can say what something is about
+  box bytea not null, rev bigint not null, primary key (user_id, mark)
 );
-create index if not exists records_by_rev on public.records (user_id, rev);
+create index if not exists sealed_by_rev on sealed.records (user_id, rev);
+create table if not exists sealed.looks (at timestamptz not null default now(), by text not null default session_user, user_id uuid not null, reason text not null);
+alter table sealed.records enable row level security;
+alter table sealed.looks enable row level security;
 create sequence if not exists public.records_rev;
 
--- Each signed-in user can only ever see and change their own rows.
-alter table public.records enable row level security;
-drop policy if exists "own rows" on public.records;
-create policy "own rows" on public.records for all to authenticated
-  using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+-- Losing this key means losing everything scrambled with it, so a second one is never made while there is something to read.
+do $$ begin
+  if not exists (select 1 from vault.decrypted_secrets where name = 'daybook') then
+    if exists (select 1 from sealed.records) then raise exception 'The daybook key is missing from Vault. Put it back before going on.'; end if;
+    perform vault.create_secret(encode(extensions.gen_random_bytes(32), 'hex'), 'daybook', 'Unlocks what people write in Daybook. Never delete this.');
+  end if;
+end $$;
+create or replace function sealed.key() returns text language plpgsql stable security definer set search_path = '' as $$
+declare k text;
+begin
+  select s.decrypted_secret into k from vault.decrypted_secrets s where s.name = 'daybook';
+  if k is null then raise exception 'The daybook key is missing'; end if;
+  return k;
+end $$;
+-- The key is already random, so it needs no slow stretching for every row.
+create or replace function sealed.shut(what jsonb) returns bytea language sql volatile security definer set search_path = '' as $$
+  select extensions.pgp_sym_encrypt(what::text, sealed.key(), 'cipher-algo=aes256, s2k-mode=1');
+$$;
+create or replace function sealed.open(box bytea) returns jsonb language sql stable security definer set search_path = '' as $$
+  select extensions.pgp_sym_decrypt(box, sealed.key())::jsonb;
+$$;
+create or replace function sealed.mark(who uuid, id text) returns bytea language sql stable security definer set search_path = '' as $$
+  select extensions.hmac(who::text || '/' || id, sealed.key(), 'sha256');
+$$;
 
-revoke all on public.records from anon, authenticated;
-revoke all on sequence public.records_rev from anon, authenticated;
-grant select, insert, update on public.records to authenticated;
-grant usage on sequence public.records_rev to authenticated;
+-- Moves an older table across in one go. Every row is read back and compared, and if anything differs nothing changes at all.
+do $$ begin
+  if exists (select 1 from pg_class where oid = to_regclass('public.records') and relkind = 'r') then
+    lock table public.records in access exclusive mode;
+    insert into sealed.records select r.user_id, sealed.mark(r.user_id, r.id), sealed.shut(jsonb_build_object('id', r.id, 'data', r.data)), r.rev from public.records r;
+    if exists (select 1 from public.records r left join sealed.records s on s.user_id = r.user_id and s.mark = sealed.mark(r.user_id, r.id)
+      where s.box is null or s.rev <> r.rev or sealed.open(s.box) is distinct from jsonb_build_object('id', r.id, 'data', r.data))
+      or (select count(*) from public.records) <> (select count(*) from sealed.records) then raise exception 'The copy did not match, so nothing was changed'; end if;
+    drop table public.records;
+  end if;
+end $$;
+
+-- What the app reads: your own rows and nobody else's. Opened by an administrator it is simply empty.
+create or replace view public.records with (security_barrier = true) as
+  select r.user_id, o.v ->> 'id' as id, o.v -> 'data' as data, r.rev from sealed.records r cross join lateral (select sealed.open(r.box) as v) o where r.user_id = (select auth.uid());
+revoke all on public.records from public, anon, authenticated;
+revoke all on sequence public.records_rev from public, anon, authenticated;
+grant select on public.records to authenticated;
 
 -- Applies a list of {id, patch} changes in order, merging field by field, so two
 -- devices editing different fields of the same thing both keep their change.
 create or replace function public.apply_ops(ops jsonb) returns void
-language plpgsql security invoker set search_path = '' as $$
-declare op jsonb;
+language plpgsql security definer set search_path = '' as $$
+declare me uuid := auth.uid(); op jsonb; m bytea; had jsonb; new jsonb;
 begin
-  if auth.uid() is null then raise exception 'Not signed in'; end if;
-  if jsonb_typeof(ops) <> 'array' or jsonb_array_length(ops) > 500 then raise exception 'Invalid changes'; end if;
+  if me is null then raise exception 'Not signed in'; end if;
+  if jsonb_typeof(ops) is distinct from 'array' or jsonb_array_length(ops) > 500 then raise exception 'Invalid changes'; end if;
   -- One writer at a time per user, so a device can't read past a change that is still being saved.
-  perform pg_advisory_xact_lock(hashtextextended(auth.uid()::text, 0));
+  perform pg_advisory_xact_lock(hashtextextended(me::text, 0));
   for op in select value from jsonb_array_elements(ops) with ordinality order by ordinality loop
-    insert into public.records as r (user_id, id, data, rev)
-    values (auth.uid(), op ->> 'id', op -> 'patch', nextval('public.records_rev'))
-    on conflict (user_id, id) do update set data = r.data || excluded.data, rev = excluded.rev;
+    if coalesce(length(op ->> 'id'), 0) not between 1 and 300 or jsonb_typeof(op -> 'patch') is distinct from 'object' then raise exception 'Invalid change'; end if;
+    m := sealed.mark(me, op ->> 'id'); had := null;
+    select sealed.open(r.box) -> 'data' into had from sealed.records r where r.user_id = me and r.mark = m;
+    new := coalesce(had, '{}') || (op -> 'patch');
+    if length(new::text) >= 100000 then raise exception 'That is too long to save'; end if;
+    insert into sealed.records as r values (me, m, sealed.shut(jsonb_build_object('id', op ->> 'id', 'data', new)), nextval('public.records_rev'))
+    on conflict (user_id, mark) do update set box = excluded.box, rev = excluded.rev;
   end loop;
 end $$;
 revoke all on function public.apply_ops(jsonb) from public, anon;
 grant execute on function public.apply_ops(jsonb) to authenticated;
+
+-- For whoever runs the project, and only when it can't be avoided: select * from sealed.look('<user id>', 'why'). Each use is written down in sealed.looks.
+create or replace function sealed.look(person uuid, reason text) returns table (id text, data jsonb) language plpgsql security definer set search_path = '' as $$
+begin
+  if length(trim(coalesce(reason, ''))) < 10 then raise exception 'Write down why this is needed'; end if;
+  insert into sealed.looks (user_id, reason) values (person, trim(look.reason));
+  return query select o.v ->> 'id', o.v -> 'data' from sealed.records r cross join lateral (select sealed.open(r.box) as v) o where r.user_id = person;
+end $$;
+revoke all on all functions in schema sealed from public, anon, authenticated;
+-- The view above needs this one. It can't be called by name from outside, and is no use without the scrambled rows.
+grant execute on function sealed.open(bytea) to authenticated;

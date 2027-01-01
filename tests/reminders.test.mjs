@@ -63,16 +63,16 @@ test('the database keeps reminders private, and sends each one once', async () =
   assert.equal((await call(A, 'select public.reminder_key() k'))[0].k, null);
   assert.equal((await call(A, 'select public.reminder_key($1) k', [key]))[0].k, 'pub');
   assert.equal((await call(A, 'select public.reminder_key($1) k', [key.replace('"pub"', '"other"')]))[0].k, 'pub'); // the first stays
-  for (const t of ['keys', 'devices', 'queue']) await assert.rejects(call(A, `select * from reminders.${t}`), /permission denied/);
+  for (const t of ['keys', 'devices', 'waiting']) await assert.rejects(call(A, `select * from reminders.${t}`), /permission denied/);
   await assert.rejects(call(A, 'select reminders.send_due()'), /permission denied/);
   await call(A, 'select public.reminder_device($1, $2, $3)', ['https://web.push.apple.com/a', 'p', 'k']);
   const soon = ms => new Date(Date.now() + ms).toISOString(), item = (id, at) => ({ id, at, title: 'T', body: 'B', view: 'goals' });
   await call(A, 'select public.reminder_list($1)', [JSON.stringify([item('one', soon(60000)), item('old', soon(-60000)), item('far', soon(864e5 * 90))])]);
-  assert.deepEqual((await pg.query('select id from reminders.queue')).rows, [{ id: 'one' }]);
+  assert.deepEqual((await pg.query("select sealed.open(box) ->> 'id' as id from reminders.waiting")).rows, [{ id: 'one' }]);
   await call(B, 'select public.reminder_list($1)', ['[]']);
   await call(B, 'select public.reminder_device_off($1)', ['https://web.push.apple.com/a']);
-  assert.equal((await pg.query('select 1 from reminders.queue')).rows.length, 1);
-  await pg.query("update reminders.queue set at = now() - interval '1 second'");
+  assert.equal((await pg.query('select 1 from reminders.waiting')).rows.length, 1);
+  await pg.query("update reminders.waiting set at = now() - interval '1 second'");
   await call(A, 'select public.reminder_list($1)', ['[]']); // already due, so it still goes out
   await pg.query('select reminders.send_due()'); await pg.query('select reminders.send_due()');
   const sent = (await pg.query('select body from net.sent')).rows;

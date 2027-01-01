@@ -9,8 +9,8 @@ const A = '00000000-0000-0000-0000-00000000000a', B = '00000000-0000-0000-0000-0
 const push = (uid, ops) => as('authenticated', uid, 'select public.apply_ops($1)', [JSON.stringify(ops)]);
 test('a stranger who got in could not read, delete, reassign or reach past the app', async () => {
   await push(A, [{ id: 'x', patch: { note: 'mine' } }]);
-  const no = (sql, role = 'authenticated', uid = B) => assert.rejects(as(role, uid, sql), /permission denied|row-level security/, sql);
-  await no('delete from public.records'); await no('truncate public.records'); await no('select * from reminders.keys'); await no('select * from reminders.queue'); await no('select reminders.send_due()'); await assert.rejects(as('authenticated', B, 'drop table public.records'), /must be owner/);
+  const no = (sql, role = 'authenticated', uid = B) => assert.rejects(as(role, uid, sql), /permission denied|cannot (delete from|update) view/, sql);
+  await no('delete from public.records'); await no('truncate sealed.records'); await no('select * from sealed.records'); await no('select * from vault.decrypted_secrets'); await no('select * from reminders.keys'); await no('select * from reminders.waiting'); await no('select reminders.send_due()'); await assert.rejects(as('authenticated', B, 'drop view public.records'), /must be owner/); await no('drop table sealed.records');
   for (const f of [`public.reminder_key()`, `public.reminder_list('[]')`, `public.reminder_device_off('x')`, `public.apply_ops('[]')`]) await no(`select ${f}`, 'anon', '');
   await push(B, [{ id: 'mine', patch: {} }]);
   await no(`update public.records set user_id = '${A}' where id = 'mine'`);
