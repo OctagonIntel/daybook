@@ -1,5 +1,5 @@
 // Plans: one-off and repeating things to do, with or without a time.
-import { register, all, on, get, set, put, newId, remove, settle, weekday, daysBetween, monthEnd, h, ui, requestRender, act } from '../core.js';
+import { register, today, addDays, range, fmt, toast, all, on, get, set, put, newId, remove, settle, weekday, daysBetween, monthEnd, h, ui, requestRender, act } from '../core.js';
 
 const REPEATS = { '': 'Doesn’t repeat', daily: 'Every day', weekdays: 'Every weekday', weekly: 'Every week', monthly: 'Every month' };
 const doneId = (p, date) => `done:${p.id}:${date}`;
@@ -32,8 +32,10 @@ function form(date, plan) {
   const repeat = h('select', { k: k + 'r', 'aria-label': 'Repeat', value: plan?.repeat || '' }, Object.entries(REPEATS).map(([v, l]) => h('option', { value: v }, l)));
   const goal = goals.length ? h('select', { k: k + 'g', 'aria-label': 'Counts toward goal', value: plan?.goal || '' }, h('option', { value: '' }, 'No goal'), goals.map(g => h('option', { value: g.id }, g.title))) : null;
   const close = () => { ui.edit = null; requestRender(); };
+  // A new plan starts as one line; the details appear once you tap it and stay until you change day.
+  const expand = e => { if (!plan) { ui.open[k] = true; e.currentTarget.classList.remove('brief'); } };
   return h('form', {
-    class: 'planform',
+    class: 'planform' + (plan || ui.open[k] ? '' : ' brief'), onfocusin: expand, onclick: expand,
     onsubmit: e => {
       e.preventDefault();
       if (!title.value.trim()) return;
@@ -62,6 +64,24 @@ register({
   ],
   actions: {
     'plans.add': ({ id, ...plan }) => set(id || newId('plan'), { type: 'plan', time: '', repeat: '', goal: '', deleted: false, ...plan }),
+  },
+  insights() {
+    const out = [], days = range(addDays(today(), -30), addDays(today(), -1));
+    const open = days.slice(-7).flatMap(d => on('plan', d).filter(p => !p.repeat && !isDone(p, d)));
+    if (open.length) out.push({
+      next: true, text: `${open.length} ${open.length === 1 ? 'plan' : 'plans'} from the last week still open: ${open.slice(0, 3).map(p => p.title).join(', ')}${open.length > 3 ? '…' : ''}.`, label: 'Move to today',
+      run: () => {
+        const old = open.map(p => ({ id: p.id, patch: { date: p.date } }));
+        put(...open.map(p => ({ id: p.id, patch: { date: today() } })));
+        toast('Moved to today', () => put(...old));
+      },
+    });
+    const per = days.map(d => ({ d, all: plansOn(d).length, done: doneCount(d) })), sum = (list, k) => list.reduce((t, x) => t + x[k], 0);
+    if (sum(per, 'all') >= 8) {
+      const byDay = [0, 1, 2, 3, 4, 5, 6].map(w => per.filter(x => weekday(x.d) === w)).filter(l => sum(l, 'all') >= 4).sort((a, b) => sum(b, 'done') / sum(b, 'all') - sum(a, 'done') / sum(a, 'all'));
+      out.push({ weight: 1, text: `You finished ${sum(per, 'done')} of ${sum(per, 'all')} plans in the last 30 days${byDay.length > 1 && sum(byDay[0], 'done') ? `. ${fmt(byDay[0][0].d, { weekday: 'long' })} is your strongest day` : ''}.` });
+    }
+    return out;
   },
   marks: date => plansOn(date).map(p => ({ kind: 'plan', text: (p.time ? p.time + ' ' : '') + p.title, done: isDone(p, date) })),
   day(date) {

@@ -20,9 +20,11 @@ Supabase may pause free projects that go unused, and its free plan may not inclu
 Each file in `public/js/modules` registers one module. They never call each other directly:
 
 - **Signals** are things a module can count per day, such as plans completed or meals made. Goals can target any signal, and Insights compares it with your day ratings.
-- **Actions** are things a module can be asked to do. Meals uses `shopping.add` and `plans.add`; Goals uses `plans.add`.
+- **Measures** are amounts per day, such as kcal eaten. Insights compares higher and lower days.
+- **Actions** are things a module can be asked to do. Ticking a meal calls `food.meal`, which logs its kcal and takes its ingredients off what's at home.
+- **Insights** are short lines a module wants to tell you, some with a button that acts on them.
 
-To add one, create a file there, call `register({ id, name, about, signals, actions, marks, day, view })`, import it in `public/js/app.js` and list it in `public/sw.js`.
+To add one, create a file there, call `register({ id, name, about, signals, measures, actions, insights, marks, day, view })`, import it in `public/js/app.js` and list it in `public/sw.js`.
 
 ## Work on it
 
