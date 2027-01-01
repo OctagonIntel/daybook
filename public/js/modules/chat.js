@@ -1,5 +1,5 @@
 // Talking to Bao, and the weekly check-in. Words are matched in talk.js; this file looks things up and makes the changes.
-import { register, all, get, getAny, set, put, newId, settle, h, ui, settings, today, addDays, addMonths, monthEnd, weekStart, range, fmt, act, can, requestRender } from '../core.js';
+import { register, all, get, getAny, set, put, newId, settle, h, ui, settings, today, addDays, addMonths, monthEnd, weekStart, range, fmt, act, can, counting, requestRender } from '../core.js';
 import { bao, baoName, earned, rewardSince } from './bao.js';
 import { plansOn, isDone } from './plans.js';
 import { journeys, stepsOf, status, away } from './journeys.js';
@@ -7,7 +7,7 @@ import { ratingOf, levelName, LEVELS } from './rating.js';
 import { pointsOn } from './training.js';
 import { studiedFor, aim } from './study.js';
 import { length } from './study-clock.js';
-import { TOPICS, GAMES, MORE } from '../smalltalk.js';
+import { topics, GAMES, MORE } from '../smalltalk.js';
 import { read, level, yes, no, skip, stop, clean, when, block, LINES } from '../talk.js';
 
 const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -82,10 +82,13 @@ const nextSteps = () => journeys().filter(g => !g.done).map(g => ({ g, s: status
 const dayChips = pick => range(today(), addDays(today(), 6)).map(d => chip(d === today() ? 'Today' : d === addDays(today(), 1) ? 'Tomorrow' : fmt(d, { weekday: 'long' }), () => pick(d)));
 
 // ---------- talking for fun ----------
-const topicChips = () => [...TOPICS.map(t => chip(t.name, () => topic(t.id))), chip('Rock, paper, scissors', () => game())];
+const subjects = () => topics(can('goals.steps') ? journeys().filter(g => !g.done && g.area === 'move').map(g => g.title) : []);
+const topicChips = () => [...subjects().map(t => chip(t.name, () => topic(t.id))), chip('Rock, paper, scissors', () => game())];
 // Questions come round in turn and are remembered on this visit, so you don't get the same one twice in a row.
 function topic(id, before = '') {
-  const c = chat(), t = TOPICS.find(x => x.id === id), i = c.used['topic' + id] ?? Math.floor(Math.random() * t.asks.length), a = t.asks[i % t.asks.length];
+  const c = chat(), t = subjects().find(x => x.id === id);
+  if (!t) return bot('What do you fancy?', topicChips()); // its goal is finished or gone
+  const i = c.used['topic' + id] ?? Math.floor(Math.random() * t.asks.length), a = t.asks[i % t.asks.length];
   c.used['topic' + id] = i + 1; c.topic = { id, a };
   bot(`${before} ${a.q}`.trim(), [...a.picks.map(([l, r]) => chip(l, () => { me(l); told(r); })), chip('Something else', () => { c.topic = null; bot('What do you fancy?', topicChips()); })]);
 }
@@ -112,7 +115,7 @@ const ANSWERS = {
   week: () => [feedback(), [chip('Do the check-in', () => startCheckin())]],
   study: ({ goal }) => { if (!can('study.on')) return ['The study clock is switched off in Settings.']; const w = sum(range(weekStart(today()), today()), d => act('study.on', d)); return [goal ? `${length(studiedFor(goal.id))} on ${goal.title} so far.` : w ? `${length(w)} this week${aim() ? ` of the ${length(aim())} you’re after` : ''}.` : 'Nothing yet this week. Ten minutes makes a bun.', [chip('Start a session', () => act('study.start', { goal: goal?.id || '' }))]]; },
   train: () => { const d = range(weekStart(today()), today()).filter(x => pointsOn(x)); return [d.length ? `${count(d.length, 'training day')} this week, ${sum(d, pointsOn)} points.` : 'No training logged this week. Tell me something like “walked 20 minutes” and I’ll log it.']; },
-  food: () => { if (!can('food.total')) return ['The food part is switched off in Settings.']; const k = act('food.total', today()).kcal; return [k ? `About ${Math.round(k).toLocaleString()} kcal logged today${settings().kcal ? ` of ${settings().kcal.toLocaleString()}` : ''}.` : 'Nothing logged to eat today.', [go('Open Food', 'shopping')]]; },
+  food: () => { if (!can('food.total')) return ['The food part is switched off in Settings.']; if (!counting()) return ['We’re not counting kcal, so I don’t know. I can tell you what you could cook, though.', [sayChip('What can I cook?')]]; const k = act('food.total', today()).kcal; return [k ? `About ${Math.round(k).toLocaleString()} kcal logged today${settings().kcal ? ` of ${settings().kcal.toLocaleString()}` : ''}.` : 'Nothing logged to eat today.', [go('Open Food', 'shopping')]]; },
   until: ({ goal, date }) => { if (goal) { const g = get(goal.id); return [g.due ? `${g.title}: ${g.loose ? fmt(g.due, { month: 'long', year: 'numeric' }) : fmt(g.due, { day: 'numeric', month: 'long', year: 'numeric' })}, ${away(g.due)}.` : `${g.title} has no date yet, so: whenever you like.`]; } if (date) return [`${fmt(date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} is ${away(date)}.`]; return ['Until what? Give me a goal’s name or a date.', items().goals.slice(0, 4).map(g => chip(g.title, () => bot(...ANSWERS.until({ goal: g }))))]; },
   late: () => { const l = nextSteps().filter(x => x.s.date && x.s.date < today()); return [l.length ? `${list(l.slice(0, 3).map(x => `“${x.s.title}”`))} ${l.length === 1 ? 'is' : 'are'} past the date. No drama, we can move ${l.length === 1 ? 'it' : 'them'}.` : 'Nothing is overdue. I checked behind the sofa too.', l.length ? [chip('Sort it out', () => startCheckin('late'))] : []]; },
   goals: () => { const g = journeys().filter(x => !x.done); return [g.length ? g.slice(0, 6).map(x => { const s = status(x); return `${x.title}: ${s.steps.length ? `${s.done.length} of ${s.steps.length} steps, ` : ''}${s.word.toLowerCase()}`; }).join('\n') : 'No goals yet.', [go('Open Goals', 'goals')]]; },

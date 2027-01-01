@@ -4,8 +4,8 @@ import { read, when, clock, find, level, block, LINES } from '../public/js/talk.
 
 const now = '2027-01-01'; // a Friday
 const things = {
-  steps: [{ id: 's1', title: 'Enrol and register for the exam', also: 'Get CISA certified' }, { id: 's2', title: 'Update my CV and LinkedIn for Hong Kong roles', also: 'Move to Hong Kong' }, { id: 's3', title: 'Study domains 1 and 2', also: 'Get CISA certified' }],
-  plans: [{ id: 'p1', title: 'Call the dentist' }], goals: [{ id: 'g1', title: 'Get CISA certified' }, { id: 'g2', title: 'Move to Hong Kong' }],
+  steps: [{ id: 's1', title: 'Enrol and register for the exam', also: 'Get barista certified' }, { id: 's2', title: 'Update my CV and portfolio for Lisbon jobs', also: 'Move to Lisbon' }, { id: 's3', title: 'Study domains 1 and 2', also: 'Get barista certified' }],
+  plans: [{ id: 'p1', title: 'Call the dentist' }], goals: [{ id: 'g1', title: 'Get barista certified' }, { id: 'g2', title: 'Move to Lisbon' }],
 };
 const r = t => read(t, { now, things });
 
@@ -40,20 +40,20 @@ test('asking for changes', () => {
   assert.equal(r('finished enrolling for the exam').item.id, 's1');
   assert.equal(r('I called the dentist').item.id, 'p1');
   assert.deepEqual([r('move my cv to next month').item.id, r('move my cv to next month').date], ['s2', '2027-02-28']);
-  assert.equal(r('push linkdin back to february').item.id, 's2');
+  assert.equal(r('push portfollio back to february').item.id, 's2');
   assert.deepEqual(r('ran 30 min, hard'), { do: 'train', date: now, kind: 'Run', minutes: 30, effort: 3 });
   assert.equal(r('I walked for an hour').minutes, 60);
   assert.deepEqual([r('today was great').level, r('yesterday was rough').date], [5, '2026-12-31']);
   assert.equal(r('note: Felt calm after the walk').text, 'Felt calm after the walk');
   assert.equal(r('dark mode please').mode, 'dark');
-  assert.deepEqual([r('start studying cisa').do, r('start studying cisa').goal.id], ['study', 'g1']);
+  assert.deepEqual([r('start studying barista').do, r('start studying barista').goal.id], ['study', 'g1']);
   assert.equal(r('undo').do, 'undo');
 });
 test('questions', () => {
   const q = t => r(t).id;
   assert.equal(q("what's next?"), 'next'); assert.equal(q("what's on tomorrow?"), 'day'); assert.equal(q("how's my week going"), 'week');
-  assert.equal(q('how much have I studied this week?'), 'study'); assert.equal(q('how long until hong kong?'), 'until'); assert.equal(r('how long until hong kong?').goal.id, 'g2');
-  assert.equal(find('hong kong', [{ id: 'x', title: 'Move to HK' }])[0].id, 'x');
+  assert.equal(q('how much have I studied this week?'), 'study'); assert.equal(q('how long until lisbon?'), 'until'); assert.equal(r('how long until lisbon?').goal.id, 'g2');
+  assert.equal(find('hong kong', [{ id: 'x', title: 'Trip to HK' }])[0].id, 'x');
   assert.equal(q('what can you do?'), 'help'); assert.equal(q('how many calories today'), 'food'); assert.equal(q('am I behind on anything?'), 'late');
 });
 test('feelings and small talk', () => {

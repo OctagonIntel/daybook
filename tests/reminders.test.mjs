@@ -5,7 +5,7 @@ import { encrypt, sign, allowed, handle } from '../supabase/functions/remind/ind
 import { database } from './stand-in.mjs';
 
 const plan = { id: 'p1', title: 'Dentist', time: '10:00' };
-const what = more => ({ plansOn: d => (d === '2027-01-02' ? [plan] : []), done: () => false, steps: [{ id: 's1', title: 'Enrol', date: '2027-01-05', done: '', goal: 'g1', goalName: 'CISA' }], rated: () => false, studied: () => false, trained: () => false, checked: () => false, name: 'Bao', ...more });
+const what = more => ({ plansOn: d => (d === '2027-01-02' ? [plan] : []), done: () => false, steps: [{ id: 's1', title: 'Enrol', date: '2027-01-05', done: '', goal: 'g1', goalName: 'Barista' }], rated: () => false, studied: () => false, trained: () => false, checked: () => false, name: 'Bao', ...more });
 const go = (saved, more) => schedule({ today: '2027-01-01', now: new Date(2027, 0, 1, 12).getTime(), saved, what: what(more), days: 7 });
 const ids = l => l.map(x => x.id);
 

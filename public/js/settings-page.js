@@ -1,5 +1,5 @@
 // Settings: looks, menu, calendar, modules, privacy, data and account.
-import { h, ui, settings, set, allModules, enabled, moduleName, waiting, exportData, today, requestRender } from './core.js';
+import { h, ui, settings, set, allModules, enabled, moduleName, counting, waiting, exportData, today, requestRender } from './core.js';
 import { THEMES, theme, paper, isDark } from './looks.js';
 import { heatOf } from './blend.js';
 import { reminderSettings } from './reminders.js';
@@ -50,17 +50,19 @@ export function settingsPage(leave) {
   const s = settings(), off = s.off || {}, words = s.words || [];
   return h('div', { class: 'page' }, h('div', { class: 'bar' }, h('h2', {}, 'Settings')),
     group('looks', 'Look and feel', `${theme().name} theme`, looks),
+    group('modules', 'Features', `${enabled().length} of ${allModules().length} switched on`, () => [h('p', { class: 'meta' }, 'Switching one off hides it everywhere. Nothing you saved is deleted, so you can switch it back on.'), allModules().map(m => [
+      toggle(moduleName(m), !off[m.id], v => save({ off: { ...off, [m.id]: !v } }), m.about),
+      m.id === 'shopping' && !off.shopping && toggle('Count kcal and macros', counting(), v => save({ nokcal: !v }), 'Off keeps your kitchen, shopping list and meals, without the numbers.')])]),
     group('words', 'Names and words', 'Make it sound like you', () => [
       field('App name', 'title', { maxlength: 24, placeholder: 'Daybook' }), field('Your dumpling’s name', 'bao', { maxlength: 20, placeholder: 'Bao' }),
       h('h4', {}, 'Words for your days'), h('div', { class: 'wordlist' }, LEVELS.map((l, i) => h('input', { class: `heat${i + 1}`, k: 'word' + i, maxlength: 12, 'aria-label': `Word for ${l}`, placeholder: l, value: words[i] || '', onchange: e => save({ words: LEVELS.map((_, j) => (j === i ? e.target.value.trim() : words[j] || '')) }) })))]),
     group('menu', 'Menu', 'Order, and where the app opens', menu),
-    group('modules', 'What’s switched on', `${enabled().length} of ${allModules().length} parts`, () => [h('p', { class: 'meta' }, 'Switching one off hides it everywhere and keeps its data.'), allModules().map(m => toggle(moduleName(m), !off[m.id], v => save({ off: { ...off, [m.id]: !v } }), m.about))]),
     group('calendar', 'Calendar', 'Weeks and what each day shows', () => [
       toggle('Start weeks on Sunday', !!s.sunday, v => save({ sunday: v })), toggle('Show names of plans on each day', !!s.titles, v => save({ titles: v }), 'Off keeps the calendar calm: plans are listed underneath instead.'),
       toggle('Dots for busy days', !s.nodots, v => save({ nodots: !v })), toggle('Drawings on days', !s.nostickers, v => save({ nostickers: !v })),
       choice('Coming up shows', 'ahead', [['7', '7 days'], ['14', '14 days'], ['30', '30 days']], '14')]),
     group('remind', 'Reminders', 'Pick what may notify you', reminderSettings),
-    group('targets', 'Targets', 'Food, training and study', () => [h('label', { class: 'setting' }, h('div', {}, h('span', {}, 'Study a week, in hours')), h('input', { k: 'setstudy', type: 'number', min: 0, max: 80, step: 0.5, placeholder: 'None', value: s.studyAim ? s.studyAim / 60 : '', onchange: e => save({ studyAim: Math.round((Number(e.target.value) || 0) * 60) }) })), field('kcal a day', 'kcal', { type: 'number', min: 0, max: 20000, step: 50, placeholder: 'None' }, '', true), field('Protein a day, in grams', 'protein', { type: 'number', min: 0, max: 1000, placeholder: 'None' }, '', true), field('Training points a day', 'trainAim', { type: 'number', min: 1, max: 500, placeholder: '10' }, '30 solid minutes is 9 points', true)]),
+    group('targets', 'Targets', 'What you’re aiming for', () => [h('label', { class: 'setting' }, h('div', {}, h('span', {}, 'Study a week, in hours')), h('input', { k: 'setstudy', type: 'number', min: 0, max: 80, step: 0.5, placeholder: 'None', value: s.studyAim ? s.studyAim / 60 : '', onchange: e => save({ studyAim: Math.round((Number(e.target.value) || 0) * 60) }) })), s.nokcal || off.shopping ? null : field('kcal a day', 'kcal', { type: 'number', min: 0, max: 20000, step: 50, placeholder: 'None' }, '', true), s.nokcal || off.shopping ? null : field('Protein a day, in grams', 'protein', { type: 'number', min: 0, max: 1000, placeholder: 'None' }, '', true), field('Training points a day', 'trainAim', { type: 'number', min: 1, max: 500, placeholder: '10' }, '30 solid minutes is 9 points', true)]),
     group('rewards', `${baoName()} and rewards`, 'Company and celebrations', () => [h('div', { class: 'small-bao' }, bao('happy')), choice(`${baoName()} around the app`, 'pal', [['on', 'Lively'], ['still', 'Quiet'], ['off', 'Away']], 'on', 'Quiet keeps still and only talks when tapped.'), toggle('Celebrate when I finish something', !s.quiet, v => save({ quiet: !v }), 'Off shows a small message instead.')]),
     group('data', 'Data and account', user()?.email || '', () => [
       h('p', { class: 'meta' }, 'Everything is stored in your own Supabase database, with a copy on this device so it works offline.'), h('div', { class: 'row' }, h('button', { onclick: download }, 'Download a copy')),

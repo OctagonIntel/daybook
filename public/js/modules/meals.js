@@ -1,6 +1,6 @@
 // Meals: plan what to eat; eaten meals go to the food log, ingredients to the buy list and prep to Plans.
 import { baoSays } from './bao.js';
-import { register, all, get, set, h, ui, range, weekStart, addDays, today, fmt, can, act, toast, requestRender } from '../core.js';
+import { register, all, get, set, h, ui, range, weekStart, addDays, today, fmt, can, act, counting, toast, requestRender } from '../core.js';
 import { ratingOf } from './rating.js';
 import { tile } from './chart.js';
 
@@ -49,11 +49,11 @@ function slotRow(date, slot, where) {
           },
         })),
       meal.title && h('button', { class: 'quiet', k: 'more' + key, 'aria-expanded': String(open), 'aria-label': `Details for ${slot}: ${meal.title}`, onclick: () => { ui.open[key] = !open; requestRender(); } },
-        kcal.kcal ? `${Math.round(kcal.kcal).toLocaleString()}${kcal.missing ? '+' : ''} kcal` : lines(meal.ingredients).length ? `${lines(meal.ingredients).length} ingr.` : 'Details')),
+        counting() && kcal.kcal ? `${Math.round(kcal.kcal).toLocaleString()}${kcal.missing ? '+' : ''} kcal` : lines(meal.ingredients).length ? `${lines(meal.ingredients).length} ingr.` : 'Details')),
     open && meal.title && h('div', { class: 'mealmore' },
       h('textarea', { maxlength: 5000, k: 'ing' + key, rows: 4, 'aria-label': 'Ingredients, one per line', placeholder: 'One ingredient per line, e.g. 2 eggs', value: meal.ingredients || '', onchange: e => save(id, { ingredients: e.target.value }) }),
-      can('food.meal') && h('label', { class: 'aimset' }, 'kcal you’ll eat', h('input', { k: 'kcal' + key, type: 'number', min: 0, max: 20000, placeholder: kcal.kcal && !meal.kcal ? String(Math.round(kcal.kcal)) : 'Optional', value: meal.kcal || '', onchange: e => save(id, { kcal: Number(e.target.value) || 0 }) })),
-      can('food.meal') && h('p', { class: 'meta' }, 'Leave kcal empty to add it up from the ingredients saved in Food.'),
+      counting() && can('food.meal') && h('label', { class: 'aimset' }, 'kcal you’ll eat', h('input', { k: 'kcal' + key, type: 'number', min: 0, max: 20000, placeholder: kcal.kcal && !meal.kcal ? String(Math.round(kcal.kcal)) : 'Optional', value: meal.kcal || '', onchange: e => save(id, { kcal: Number(e.target.value) || 0 }) })),
+      counting() && can('food.meal') && h('p', { class: 'meta' }, 'Leave kcal empty to add it up from the ingredients saved in Food.'),
       h('div', { class: 'row' },
         can('shopping.add') && h('button', { onclick: () => toShopping([get(id)]) }, 'Add to buy list'),
         can('plans.add') && h('button', {
@@ -116,7 +116,7 @@ function weekTiles(days) {
   const need = ahead.reduce((t, x) => t + x.need.length, 0);
   return h('div', { class: 'tiles' },
     tile(`${eaten} of ${meals.length}`, 'planned meals eaten'),
-    can('food.meals') && tile(perDay.length ? Math.round(perDay.reduce((t, n) => t + n, 0) / perDay.length).toLocaleString() : '–', 'kcal a day from meals', unknown > 0 && `${unknown} without full kcal`),
+    counting() && can('food.meals') && tile(perDay.length ? Math.round(perDay.reduce((t, n) => t + n, 0) / perDay.length).toLocaleString() : '–', 'kcal a day from meals', unknown > 0 && `${unknown} without full kcal`),
     can('food.meals') && ahead.length > 0 && tile(`${ahead.filter(x => !x.need.length).length} of ${ahead.length}`, 'ready to cook', need > 0 && `${need} ${need === 1 ? 'ingredient' : 'ingredients'} missing`));
 }
 // Every meal from the last 90 days, grouped by name.
@@ -145,8 +145,8 @@ function metrics() {
       slots.map(s => h('div', { class: 'barrow' }, h('span', {}, s.slot), h('div', { class: 'track' }, h('div', { class: 'fill plain', vars: { pct: (s.eaten / s.planned) * 100 + '%' } })), h('span', { class: 'count' }, `${s.eaten} of ${s.planned}`)))),
     rows.length > 0 && h('section', { class: 'block' }, h('h3', {}, 'Your meals, last 90 days'),
       h('div', { class: 'scroll' }, h('table', { class: 'full' },
-        h('thead', {}, h('tr', {}, ['Meal', 'Times', 'kcal', 'Day rating', 'Last had'].map(t => h('th', { scope: 'col' }, t)))),
-        h('tbody', {}, rows.slice(0, ui.open.allmeals ? 200 : 8).map(r => h('tr', {}, h('td', {}, r.title), h('td', {}, String(r.times)), h('td', {}, r.kcal ? Math.round(r.kcal).toLocaleString() : '–'), h('td', {}, r.rating ? r.rating.toFixed(1) : '–'), h('td', {}, ago(r.last))))))),
+        h('thead', {}, h('tr', {}, ['Meal', 'Times', counting() && 'kcal', 'Day rating', 'Last had'].filter(Boolean).map(t => h('th', { scope: 'col' }, t)))),
+        h('tbody', {}, rows.slice(0, ui.open.allmeals ? 200 : 8).map(r => h('tr', {}, h('td', {}, r.title), h('td', {}, String(r.times)), counting() && h('td', {}, r.kcal ? Math.round(r.kcal).toLocaleString() : '–'), h('td', {}, r.rating ? r.rating.toFixed(1) : '–'), h('td', {}, ago(r.last))))))),
       rows.length > 8 && !ui.open.allmeals && h('button', { onclick: () => { ui.open.allmeals = true; requestRender(); } }, `Show all ${rows.length}`)),
   ];
 }
