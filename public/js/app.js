@@ -3,7 +3,7 @@ import { h, svg, ui, mount, requestRender, enabled, moduleName, settings, today,
 import { signIn } from './cloud.js';
 import { applyLooks } from './looks.js';
 import { settingsPage } from './settings-page.js';
-import { ratingOf, levelName, stickerOn } from './modules/rating.js';
+import { ratingOf, levelName, stickerOn, quickRate } from './modules/rating.js';
 import { bao, sticker } from './modules/bao.js';
 import { plansOn, isDone } from './modules/plans.js';
 import { dueOn, finishOn } from './modules/journeys.js';
@@ -190,7 +190,7 @@ function app() {
   const views = enabled().filter(m => m.view && (!m.needs || has(m.needs))), title = settings().title || 'Daybook';
   if (!ui.started && link.state !== 'connecting') { ui.started = true; if (ui.view === 'calendar' && settings().start) ui.view = settings().start; }
   document.title = title;
-  const view = views.find(m => m.id === ui.view), here = view?.id || (['settings', 'more'].includes(ui.view) ? ui.view : 'calendar');
+  const view = views.find(m => m.id === ui.view), here = view?.id || (['settings', 'more'].includes(ui.view) || (ui.view === 'rate' && has('rating')) ? ui.view : 'calendar');
   // Each page gets a place in the browser's history, so the phone's Back button goes back a page instead of closing the app.
   if (history.state?.view !== here) history[placed ? 'pushState' : 'replaceState']({ view: here }, '');
   placed = ui.started;
@@ -203,7 +203,7 @@ function app() {
   return h('div', { class: 'shell' },
     h('header', { class: 'top' }, h('h1', {}, title), h('nav', { 'aria-label': 'Main' }, tab('calendar', 'Calendar'), menu.map((m, i) => tab(m.id, moduleName(m), i > 2 ? 'wideonly' : '')), h('button', { class: 'phoneonly', 'aria-current': here === 'more' || here === 'settings' || rest.some(m => m.id === here) ? 'page' : null, onclick: () => open('more') }, icon('more'), h('span', {}, 'More'))),
       h('div', { class: 'topend' }, h('span', { class: 'status ' + link.state, role: 'status' }, status), has('search') && h('button', { class: 'looking', 'aria-label': 'Search', title: 'Search', 'aria-current': here === 'search' ? 'page' : null, onclick: () => { ui.findopen = false; open('search'); } }, icon('search')), tab('settings', 'Settings', 'wideonly'))),
-    h('main', {}, view ? view.view() : here === 'settings' ? settingsPage(leave) : here === 'more' ? more() : calendarPage()));
+    h('main', {}, view ? view.view() : here === 'settings' ? settingsPage(leave) : here === 'more' ? more() : here === 'rate' ? quickRate() : calendarPage()));
 }
 
 // Another site must not be able to show Daybook inside its own page and trick you into tapping things.
