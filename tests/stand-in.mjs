@@ -1,10 +1,14 @@
 // A real Postgres (in memory) with the few Supabase pieces the setup files rely on.
 import fs from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
+import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 
-export async function database(users) {
-  const pg = new PGlite();
+export async function database(users, before) {
+  const pg = new PGlite({ extensions: { pgcrypto } });
   await pg.exec(`
+    create schema extensions; create extension pgcrypto schema extensions;
+    create schema vault; create table vault.secrets (name text unique, secret text); create view vault.decrypted_secrets as select name, secret as decrypted_secret from vault.secrets;
+    create function vault.create_secret(text, text, text) returns void language sql as 'insert into vault.secrets values ($2, $1)';
     create role anon; create role authenticated;
     create schema auth; grant usage on schema auth, public to anon, authenticated;
     create table auth.users (id uuid primary key);
@@ -12,15 +16,11 @@ export async function database(users) {
     create schema cron; create table cron.job_run_details (end_time timestamptz); create function cron.schedule(text, text, text) returns bigint language sql as 'select 1::bigint';
     create schema net; create table net.sent (body jsonb); create function net.http_post(url text, body jsonb, headers jsonb, timeout_milliseconds int) returns bigint language sql as 'insert into net.sent values (body) returning 1::bigint';`);
   for (const id of users) await pg.query('insert into auth.users values ($1)', [id]);
-  const setup = fs.readFileSync(new URL('../supabase/setup.sql', import.meta.url), 'utf8');
-  await pg.exec(setup);
-  await pg.exec(setup); // must be safe to run twice
-  const reminders = fs.readFileSync(new URL('../supabase/reminders.sql', import.meta.url), 'utf8').replace(/^create extension.*$/gm, '');
-  await pg.exec(reminders);
-  await pg.exec(reminders);
-  const sharing = fs.readFileSync(new URL('../supabase/sharing.sql', import.meta.url), 'utf8');
-  await pg.exec(sharing);
-  await pg.exec(sharing);
+  // Like Supabase, which lets everyone use whatever is added to public unless the setup files take that away again.
+  await pg.exec('alter default privileges in schema public grant all on tables to anon, authenticated; alter default privileges in schema public grant all on functions to anon, authenticated; alter default privileges in schema public grant all on sequences to anon, authenticated;');
+  const file = name => fs.readFileSync(new URL(`../supabase/${name}.sql`, import.meta.url), 'utf8').replace(/^create extension.*$/gm, '');
+  await before?.(pg);
+  for (const name of ['setup', 'reminders', 'sharing']) { await pg.exec(file(name)); await pg.exec(file(name)); } // must be safe to run twice
   const as = (role, uid, sql, params) => pg.transaction(async tx => {
     await tx.query(`select set_config('request.uid', $1, true)`, [uid || '']);
     await tx.exec(`set local role ${role}`);

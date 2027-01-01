@@ -127,7 +127,7 @@ function customise() {
     h('h4', {}, 'Your usual numbers'), number('Cycle length', 'length', 15, 90, 'First day to first day. Used until you’ve logged a few.', '29'), number('Period length', 'bleed', 1, 15, 'In days.', '5'), fertility() && number('Ovulation to next period', 'after', 7, 19, 'Leave empty to work it out from what you log.', String(Math.round(now().after))),
     h('h4', {}, 'Names'), text('This page', p.title, v => save({ title: v }), 'Cycle', 'Shown in the menu, so pick something private if you like.'), fertility() && Object.keys(PHASES).filter(k => k !== 'late').map(k => text(PHASES[k][0], p.names?.[k], v => save({ names: { ...(p.names || {}), [k]: v } }), PHASES[k][0])),
     text('Reminder wording', p.say, v => save({ say: v }), 'A heads-up for the days ahead', 'Shows on a locked screen, so it doesn’t mention periods unless you write that. Switch it on in Settings, under Reminders.'),
-    h('h4', {}, 'Privacy'), h('p', { class: 'meta' }, 'This is stored with the rest of your Daybook. Whoever runs the database could technically read it. ', h('a', { href: 'privacy.html' }, 'How that works')),
+    h('h4', {}, 'Privacy'), h('p', { class: 'meta' }, 'This is stored with the rest of your Daybook. ', h('a', { href: 'privacy.html' }, 'What is stored, and who can see it')),
     ui.erasing ? h('div', { class: 'row' }, h('p', {}, 'Erase every cycle entry for good? This can’t be undone.'), h('button', { class: 'danger', onclick: eraseAll }, 'Erase for good'), h('button', { onclick: () => { ui.erasing = false; requestRender(); } }, 'Keep them')) : h('div', { class: 'row' }, h('button', { class: 'quiet', onclick: () => { ui.erasing = true; requestRender(); } }, 'Erase all cycle entries'))));
 }
 function view() {

@@ -18,8 +18,8 @@ test('users cannot see or overwrite each other', async () => {
   await push(B, [{ id: 'x', patch: { b: 9 } }]);
   assert.deepEqual((await rows(B))[0].data, { b: 9 });
   assert.equal((await rows(A)).find(r => r.id === 'x').data.b, 2);
-  await assert.rejects(as('authenticated', B, 'insert into public.records values ($1, $2, $3, 1)', [A, 'z', '{}']), /row-level security/);
-  await as('authenticated', B, `update public.records set data = '{}' where user_id = $1`, [A]);
+  await assert.rejects(as('authenticated', B, 'insert into public.records values ($1, $2, $3, 1)', [A, 'z', '{}']), /permission denied|cannot insert into view/);
+  await assert.rejects(as('authenticated', B, `update public.records set data = '{}' where user_id = $1`, [A]), /permission denied|cannot update view/);
   assert.equal((await rows(A)).find(r => r.id === 'x').data.a, 1);
 });
 test('signed-out visitors get nothing', async () => {
