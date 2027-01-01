@@ -252,6 +252,7 @@ register({
   ],
   measures: [{ id: 'food.kcal', label: 'kcal a day', value: d => { const t = dayTotal(d); return t.count && !t.missing ? t.kcal : null; }, show: kc }],
   actions: {
+    'food.total': d => dayTotal(d),
     // Returns how many were new, and how many you already have. Anything already listed for that meal is left alone.
     'shopping.add'(items) {
       const ops = new Map(), at = levels();

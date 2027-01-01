@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { schedule } from '../public/js/remind-plan.js';
+import { encrypt, sign, allowed, handle } from '../supabase/functions/remind/index.ts';
+import { database } from './stand-in.mjs';
+
+const plan = { id: 'p1', title: 'Dentist', time: '10:00' };
+const what = more => ({ plansOn: d => (d === '2027-01-02' ? [plan] : []), done: () => false, steps: [{ id: 's1', title: 'Enrol', date: '2027-01-05', done: '', goal: 'g1', goalName: 'CISA' }], rated: () => false, studied: () => false, trained: () => false, checked: () => false, name: 'Bao', ...more });
+const go = (saved, more) => schedule({ today: '2027-01-01', now: new Date(2027, 0, 1, 12).getTime(), saved, what: what(more), days: 7 });
+const ids = l => l.map(x => x.id);
+
+test('only what is switched on, at the chosen time', () => {
+  const l = go();
+  assert.deepEqual(ids(l), ['morning:2027-01-02', 'plan:p1:2027-01-02', 'checkin:2027-01-03', 'step:s1', 'morning:2027-01-05']);
+  assert.equal(new Date(l[1].at).getTime(), new Date(2027, 0, 2, 9, 50).getTime());
+  const off = Object.fromEntries(['plans', 'morning', 'steps', 'checkin'].map(k => [k, { on: false }]));
+  assert.deepEqual(go(off), []);
+  assert.deepEqual(ids(go({ ...off, steps: { on: true, days: '3' } })), ['step:s1']);
+  assert.equal(ids(go({ ...off, rate: { on: true } })).length, 7);
+});
+test('muted goals, quiet plans and finished things stay silent', () => {
+  assert.ok(!ids(go({}, { muted: { g1: true } })).some(i => i.startsWith('step')));
+  assert.ok(!ids(go({}, { plansOn: () => [{ ...plan, quiet: true }] })).some(i => i.startsWith('plan')));
+  assert.ok(!ids(go({}, { done: () => true })).some(i => i.startsWith('plan')));
+  assert.ok(!ids(go({ rate: { on: true } }, { rated: d => d === '2027-01-01' })).includes('rate:2027-01-01'));
+});
+
+const bytes = s => new Uint8Array(Buffer.from(s, 'base64url'));
+test('messages are encrypted exactly as the standard describes (RFC 8291 example)', async () => {
+  const pub = bytes('BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8');
+  const jwk = { kty: 'EC', crv: 'P-256', x: Buffer.from(pub.slice(1, 33)).toString('base64url'), y: Buffer.from(pub.slice(33)).toString('base64url') }, EC = { name: 'ECDH', namedCurve: 'P-256' };
+  const pair = { publicKey: await crypto.subtle.importKey('jwk', jwk, EC, true, []), privateKey: await crypto.subtle.importKey('jwk', { ...jwk, d: 'yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw' }, EC, true, ['deriveBits']) };
+  const out = await encrypt('When I grow up, I want to be a watermelon', 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', 'BTBZMqHH6r4Tts7J_aSIgg', { pair, salt: bytes('DGv6ra1nlYgDCS1FRnbzlw') });
+  assert.equal(Buffer.from(out).toString('base64url'), 'DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN');
+});
+async function keys() {
+  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  return { pair, public: Buffer.from(await crypto.subtle.exportKey('raw', pair.publicKey)).toString('base64url'), private: await crypto.subtle.exportKey('jwk', pair.privateKey), site: 'https://example.com' };
+}
+test('the sender signature checks out, and only push services are called', async () => {
+  const k = await keys(), head = await sign('https://fcm.googleapis.com/fcm/send/x', k), [, a, b, c] = head.match(/^vapid t=([^.]+)\.([^.]+)\.([^,]+), k=/);
+  assert.ok(await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, k.pair.publicKey, bytes(c), new TextEncoder().encode(`${a}.${b}`)));
+  assert.equal(JSON.parse(Buffer.from(b, 'base64url')).aud, 'https://fcm.googleapis.com');
+  for (const bad of ['http://fcm.googleapis.com/x', 'https://evil.com/', 'https://fcm.googleapis.com.evil.com/', 'https://169.254.169.254/', 'https://evilpush.apple.com/', 'https://fcm.googleapis.com:8080/', 'nope']) assert.equal(allowed(bad), false, bad);
+  for (const ok of ['https://web.push.apple.com/abc', 'https://wns2-par02p.notify.windows.com/w/?token=1', 'https://updates.push.services.mozilla.com/wpush/v2/x']) assert.ok(allowed(ok), ok);
+  const sent = [], receiver = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']), p256dh = Buffer.from(await crypto.subtle.exportKey('raw', receiver.publicKey)).toString('base64url');
+  const m = { p256dh, auth: 'BTBZMqHH6r4Tts7J_aSIgg', keys: k, title: 'a', body: 'b', view: 'goals', tag: 't' };
+  const res = await handle(new Request('https://x/', { method: 'POST', body: JSON.stringify({ messages: [{ ...m, endpoint: 'https://web.push.apple.com/abc' }, { ...m, endpoint: 'https://evil.com/' }] }) }), async u => { sent.push(u); return new Response('', { status: 201 }); });
+  assert.deepEqual([(await res.json()).results, sent], [[201, 'refused'], ['https://web.push.apple.com/abc']]);
+  assert.equal((await handle(new Request('https://x/', { method: 'POST', body: 'junk' }))).status, 400);
+});
+
+const A = '00000000-0000-0000-0000-00000000000a', B = '00000000-0000-0000-0000-00000000000b';
+test('the database keeps reminders private, and sends each one once', async () => {
+  const { as, pg } = await database([A, B]), call = (uid, sql, p, role = 'authenticated') => as(role, uid, sql, p);
+  const key = JSON.stringify({ public: 'pub', private: { d: 'x' }, site: 'https://example.com' });
+  await assert.rejects(call('', 'select public.reminder_key($1)', [key], 'anon'), /permission denied/);
+  await assert.rejects(call('', 'select public.reminder_key($1)', [key]), /Not signed in/);
+  assert.equal((await call(A, 'select public.reminder_key() k'))[0].k, null);
+  assert.equal((await call(A, 'select public.reminder_key($1) k', [key]))[0].k, 'pub');
+  assert.equal((await call(A, 'select public.reminder_key($1) k', [key.replace('"pub"', '"other"')]))[0].k, 'pub'); // the first stays
+  for (const t of ['keys', 'devices', 'queue']) await assert.rejects(call(A, `select * from reminders.${t}`), /permission denied/);
+  await assert.rejects(call(A, 'select reminders.send_due()'), /permission denied/);
+  await call(A, 'select public.reminder_device($1, $2, $3)', ['https://web.push.apple.com/a', 'p', 'k']);
+  const soon = ms => new Date(Date.now() + ms).toISOString(), item = (id, at) => ({ id, at, title: 'T', body: 'B', view: 'goals' });
+  await call(A, 'select public.reminder_list($1)', [JSON.stringify([item('one', soon(60000)), item('old', soon(-60000)), item('far', soon(864e5 * 90))])]);
+  assert.deepEqual((await pg.query('select id from reminders.queue')).rows, [{ id: 'one' }]);
+  await call(B, 'select public.reminder_list($1)', ['[]']);
+  await call(B, 'select public.reminder_device_off($1)', ['https://web.push.apple.com/a']);
+  assert.equal((await pg.query('select 1 from reminders.queue')).rows.length, 1);
+  await pg.query("update reminders.queue set at = now() - interval '1 second'");
+  await call(A, 'select public.reminder_list($1)', ['[]']); // already due, so it still goes out
+  await pg.query('select reminders.send_due()'); await pg.query('select reminders.send_due()');
+  const sent = (await pg.query('select body from net.sent')).rows;
+  assert.equal(sent.length, 1);
+  assert.deepEqual([sent[0].body.messages.length, sent[0].body.messages[0].tag], [1, 'one']);
+  await assert.rejects(call(A, 'select public.reminder_list($1)', ['{}']), /Invalid/);
+});

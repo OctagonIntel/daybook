@@ -1,5 +1,5 @@
 // Bao: a dumpling who walks your goals with you. Steps done on time earn something silly to wear.
-import { register, all, get, set, newId, remove, h, svg, ui, settings, today, fmt, act, toast, requestRender } from '../core.js';
+import { register, all, get, set, newId, remove, h, svg, ui, settings, today, fmt, act, can, toast, requestRender } from '../core.js';
 
 const P = (d, fill, more) => ['path', { d, fill, ...more }];
 const L = (d, stroke = '#2a2320', w = 2.5) => ['path', { d, fill: 'none', stroke, 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }];
@@ -47,6 +47,7 @@ const HOLD = {
   training: [L('M80 70h20', '#6b6461', 3), P('M78 62h5v16h-5zM97 62h5v16h-5z', '#4a4543')],
   shopping: [P('M76 66h24c0 9-5 14-12 14s-12-5-12-14z', '#c9486b'), L('M84 62c-2-3 2-5 0-8M92 62c-2-3 2-5 0-8', '#b8aea7', 1.8)],
   meals: [L('M86 48v32', '#b8aea7', 3), ['ellipse', { cx: 86, cy: 46, rx: 5, ry: 7, fill: '#b8aea7' }]],
+  study: [P('M76 64c6-3 9-1 12 1v16c-3-2-6-4-12-1zM100 64c-6-3-9-1-12 1v16c3-2 6-4 12-1z', '#fff6e0', { stroke: '#a9683b', 'stroke-width': 1.5 })],
   calendar: [P('M80 78l14-22 6 4-14 22-7 3z', '#f2b134'), P('M79 85l1-7 6 4z', '#f6e3c4')],
 };
 export function bao(mood = 'happy', extra, label, hold) {
@@ -133,15 +134,17 @@ function studio() {
 }
 
 register({
-  id: 'bao', name: 'Bao', label: baoName, about: 'A dumpling who celebrates with you. Steps done on time earn silly outfits, and you can draw your own.',
+  id: 'bao', name: 'Bao', label: baoName, about: 'Talk to your dumpling, do the weekly check-in, and dress him up.',
   actions: { 'bao.on': () => true },
   view() {
     const have = earned(), worn = settings().wear || {}, drawings = all('drawing').sort((a, b) => b.date.localeCompare(a.date));
     const next = TREASURES[have.filter(t => TREASURES.includes(t)).length];
     const toggle = t => { const k = t.where || 'head'; set('settings', { type: 'settings', wear: { ...worn, [k]: worn[k] === t.id ? '' : t.id } }); };
     const card = (t, picture) => h('button', { class: 'treasure', 'aria-pressed': String(worn[t.where || 'head'] === t.id), onclick: () => toggle(t) }, picture, h('span', {}, t.name));
-    return h('div', { class: 'page' },
-      h('div', { class: 'meet' }, bao('happy'), h('div', {}, h('h2', {}, baoName()),
+    const talk = can('chat.view') && (ui.baotab || 'talk') === 'talk', tabs = can('chat.view') && h('div', { class: 'switch', role: 'group', 'aria-label': 'Show' }, [['talk', 'Talk'], ['wear', 'Wardrobe']].map(([v, l]) => h('button', { 'aria-pressed': String((talk ? 'talk' : 'wear') === v), onclick: () => { ui.baotab = v; requestRender(); } }, l)));
+    if (talk) return h('div', { class: 'page' }, h('div', { class: 'bar' }, h('h2', {}, baoName()), tabs), act('chat.view'));
+    return h('div', { class: 'page' }, tabs && h('div', { class: 'bar' }, h('h2', {}, baoName()), tabs),
+      h('div', { class: 'meet' }, bao('happy'), h('div', {}, !tabs && h('h2', {}, baoName()),
         h('p', {}, have.length ? `Owns ${have.length} silly ${have.length === 1 ? 'thing' : 'things'}. Tap one to put it on or take it off.` : 'Owns nothing yet, and is fine about it.'),
         h('p', { class: 'meta' }, next ? 'Finish a goal step by its date and something new turns up.' : 'You’ve found every treasure. Draw some more!'))),
       (have.length > 0 || drawings.length > 0) && h('section', { class: 'block' }, h('h3', {}, 'Wardrobe'), h('div', { class: 'wardrobe' },

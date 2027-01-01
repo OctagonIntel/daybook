@@ -1,13 +1,13 @@
 // Bao around the app: walks to the tab you're on, reacts to what you log, keeps you company while things load.
 // Lives outside the pages, so nothing here is rebuilt when they are.
-import { h, all, getAny, settings, today, fmt, link, waiting, watch, can, ui } from './core.js';
+import { h, act, requestRender, all, getAny, settings, today, fmt, link, waiting, watch, can, ui } from './core.js';
 import { bao, baoName } from './modules/bao.js';
 import { plansOn, isDone } from './modules/plans.js';
 import { journeys, status, away } from './modules/journeys.js';
 
 const home = document.getElementById('pal'), calm = matchMedia('(prefers-reduced-motion: reduce)'), phone = matchMedia('(max-width: 860px)');
 const pick = list => list[Math.floor(Math.random() * list.length)];
-const bubble = h('p', { class: 'bubble', role: 'status', hidden: true }), body = h('button', { class: 'palbody', onclick: () => tapped() });
+const bubble = h('button', { class: 'bubble', role: 'status', hidden: true, onclick: () => { if (!can('chat.view')) return; bubble.hidden = true; ui.view = 'bao'; ui.baotab = 'talk'; requestRender(); } }), body = h('button', { class: 'palbody', onclick: () => tapped() });
 home.append(bubble, body);
 let mood = 'happy', look = '', x = null, lastSeen = Date.now(), moodTimer, talkTimer, downTimer, scrollTimer, taps = 0, job = '';
 const mode = () => settings().pal || 'on', lively = () => mode() === 'on' && !calm.matches;
@@ -15,7 +15,7 @@ const mode = () => settings().pal || 'on', lively = () => mode() === 'on' && !ca
 // ---------- what Bao says ----------
 const SILLY = ['I am 80% filling and 20% opinions.', 'If I sit very still, I’m a paperweight.', 'I was steamed for this moment.', 'Do I look taller today? Be honest.', 'I tried yoga. I’m already a circle.', 'Someone called me a snack. Rude, but accurate.', 'I have no pockets. It’s my one regret.', 'I alphabetised your week. It didn’t help.', 'That tickles.', 'My hobbies are standing here and soup.'];
 const RATED = [null, ['Rough one. I’m here, and I’m warm.', 'That sounds heavy. Tomorrow gets a fresh square.'], ['Noted. Some days are just filling.', 'A low one. Go easy tonight.'], ['Okay is a perfectly good day.', 'A solid, medium-sized day.'], ['A good one! I felt it in my dough.', 'Good day logged. I did a small spin.'], ['A great day! Putting that one in the steamer to keep warm.', 'Great! I’m telling the other dumplings.']];
-const LINES = { plan: ['One less thing.', 'Ticked. Very satisfying.', 'Look at you go.'], eat: ['Nom.', 'I’ll pretend I don’t know those ingredients.', 'Please tell me that wasn’t a relative.'], workout: ['I did one squat in solidarity.', 'Strong. Like a good wrapper.', 'I’m sweating and I only watched.'], goal: ['A new adventure! I’ll pack snacks.', 'I’m in. Where do I stand?'] };
+const LINES = { plan: ['One less thing.', 'Ticked. Very satisfying.', 'Look at you go.'], eat: ['Nom.', 'I’ll pretend I don’t know those ingredients.', 'Please tell me that wasn’t a relative.'], study: ['Brain: steamed.', 'Another one for the shelf!'], workout: ['I did one squat in solidarity.', 'Strong. Like a good wrapper.', 'I’m sweating and I only watched.'], goal: ['A new adventure! I’ll pack snacks.', 'I’m in. Where do I stand?'] };
 function useful() {
   const out = [], left = can('plans.add') ? plansOn(today()).filter(p => !isDone(p, today())) : [];
   for (const g of can('goals.steps') ? journeys().filter(g => !g.done) : []) {
@@ -24,10 +24,11 @@ function useful() {
     else if (s.next && g.due) out.push(`Next for ${g.title}: ${s.next.title}${s.next.date ? `, ${s.next.loose ? 'by the end of ' + fmt(s.next.date, { month: 'long' }) : away(s.next.date)}` : ''}.`);
   }
   if (left.length) out.unshift(left.length === 1 ? `Just “${left[0].title}” left today.` : `${left.length} plans left today. First up: ${left[0].title}.`);
+  if (can('chat.view') && [0, 5, 6].includes(new Date().getDay()) && !act('chat.checked', today())) out.push('Shall we look back at the week? Tap this bubble.');
   return out;
 }
 function talk(text, ms = 4800) {
-  bubble.textContent = text; bubble.hidden = false; stand(ms);
+  bubble.textContent = text; bubble.title = can('chat.view') ? 'Tap to talk' : ''; bubble.hidden = false; stand(ms);
   clearTimeout(talkTimer); talkTimer = setTimeout(() => { bubble.hidden = true; }, ms);
 }
 function tapped() {
@@ -70,7 +71,7 @@ export function updatePal(signedIn) {
 }
 function settle(signedIn) {
   const off = !signedIn || !can('bao.on') || mode() === 'off';
-  home.hidden = off || !!document.querySelector('main .baosays, main .walker, .yay'); // one Bao at a time
+  home.hidden = off || !!document.querySelector('main .baosays, main .walker, main .chatbao, main .desk, .yay'); // one Bao at a time
   if (off) return;
   if (ui.view !== page) { page = ui.view; if (!job) bubble.hidden = true; }
   draw();
@@ -97,6 +98,7 @@ watch((ops, before) => {
     if (type === 'journey' && fresh) return does('party', 4000, 'hop', pick(LINES.goal));
     if (type === 'done' && patch.on) return does('party', 2500, 'hop', Math.random() < 0.5 && pick(LINES.plan));
     if ((type === 'eat' && fresh) || (type === 'meal' && patch.made)) return does('happy', 2500, 'munch', Math.random() < 0.5 && pick(LINES.eat));
+    if (type === 'study' && fresh) return does('party', 3000, 'hop', pick(LINES.study));
     if (type === 'workout' && fresh) return does('party', 3000, 'hop', pick(LINES.workout));
   }
 });

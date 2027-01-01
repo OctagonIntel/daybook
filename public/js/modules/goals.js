@@ -1,7 +1,7 @@
 // Goals: long-term ones live in journeys.js. Here are the smaller weekly and monthly targets, counted by hand or by any signal another module offers.
 import { register, all, get, set, newId, remove, settle, h, ui, today, fmt, range, weekStart, addDays, monthStart, monthEnd, signals, can, act, toast, requestRender } from '../core.js';
 import { timeline, standing } from './goal-timeline.js';
-import { journeyPage, journeys, status, steps, dueOn, finishOn, dayList, away } from './journeys.js';
+import { journeyPage, journeys, status, steps, dueOn, finishOn, dayList, away, tickStep } from './journeys.js';
 
 const PERIODS = { day: 'each day', week: 'each week', month: 'each month', year: 'each year', once: 'in total' };
 const checks = (date, goal) => (goal ? get(`check:${goal.id}:${date}`)?.n || 0 : all('check').filter(c => c.date === date).reduce((t, c) => t + (c.n || 0), 0));
@@ -68,7 +68,7 @@ function form(goal) {
 register({
   id: 'goals', name: 'Goals', about: 'Long-term goals with dated steps, and small targets that count by themselves.',
   signals: [{ id: 'goals.check', label: 'I’ll count it myself', insight: 'Goal progress logged', count: checks }],
-  actions: { 'goals.list': goals, 'goals.steps': steps },
+  actions: { 'goals.list': goals, 'goals.steps': steps, 'goals.finish': tickStep },
   insights() {
     const out = [], word = { day: 'days', week: 'weeks', month: 'months', year: 'years' };
     for (const g of journeys().filter(g => !g.done)) {

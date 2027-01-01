@@ -1,0 +1,34 @@
+// Works out the coming notifications from what's in the app. The server only ever gets this finished list.
+import { addDays, weekday, fmt } from './dates.js';
+
+export const KINDS = [
+  { id: 'plans', name: 'Plans with a time', about: 'Just before they start', on: true, before: '10' },
+  { id: 'morning', name: 'Morning list', about: 'What’s on today, if anything is', on: true, at: '08:00' },
+  { id: 'steps', name: 'Goal steps', about: 'When a step’s date is close', on: true, at: '09:00', days: '1' },
+  { id: 'checkin', name: 'Weekly check-in', about: 'Two minutes to look back and plan', on: true, at: '17:00', day: '0' },
+  { id: 'rate', name: 'Rate the day', about: 'Only if you haven’t yet', on: false, at: '20:30' },
+  { id: 'study', name: 'Time to study', about: 'On the days you choose, unless you already have', on: false, at: '18:30', week: [1, 2, 3, 4] },
+  { id: 'training', name: 'Time to train', about: 'On the days you choose, unless you already have', on: false, at: '17:30', week: [1, 3, 5] },
+  { id: 'copy', name: 'Save a copy', about: 'First of each month, for your own safekeeping', on: false, at: '10:00' },
+];
+export const setup = saved => Object.fromEntries(KINDS.map(k => [k.id, { ...k, ...(saved?.[k.id] || {}) }]));
+
+// what: { plansOn(date), done(plan, date), steps: [{ title, date, done, loose, goal, goalName }], muted: { goalId: true }, rated(date), studied(date), trained(date), checked(date), name }
+export function schedule({ today, now, saved, what, days = 30 }) {
+  const k = setup(saved), out = [];
+  const at = (date, time, less = 0) => { const [y, m, d] = date.split('-').map(Number), [hh, mm] = time.split(':').map(Number); return new Date(y, m - 1, d, hh, mm - less).getTime(); };
+  const add = (id, ms, title, body, view) => { if (ms > now) out.push({ id, at: new Date(ms).toISOString(), title: title.slice(0, 120), body: body.slice(0, 240), view }); };
+  const steps = what.steps.filter(s => s.date && !s.done && !what.muted?.[s.goal]);
+  for (let i = 0; i < days; i++) {
+    const d = addDays(today, i), plans = what.plansOn(d).filter(p => !p.quiet && !what.done(p, d)), due = steps.filter(s => s.date === d);
+    if (k.plans.on) for (const p of plans) if (p.time) { const b = Number(k.plans.before); add(`plan:${p.id}:${d}`, at(d, p.time, b), p.title, b ? `At ${p.time}, in ${b >= 60 ? `${b / 60} hour${b > 60 ? 's' : ''}` : `${b} minutes`}` : 'Now', 'calendar'); }
+    if (k.morning.on && plans.length + due.length) { const all = [...plans.map(p => (p.time ? `${p.time} ` : '') + p.title), ...due.map(s => s.title)]; add(`morning:${d}`, at(d, k.morning.at), all.length === 1 ? 'One thing today' : `${all.length} things today`, all.slice(0, 4).join(', ') + (all.length > 4 ? ` and ${all.length - 4} more` : ''), 'calendar'); }
+    if (k.steps.on) { const n = Number(k.steps.days); for (const s of steps.filter(s => s.date === addDays(d, n))) add(`step:${s.id}`, at(d, k.steps.at), s.title, `${s.goalName}: ${s.loose ? `aimed for ${fmt(s.date, { month: 'long' })}, which is nearly over` : n ? `due ${n === 1 ? 'tomorrow' : `in ${n} days`}` : 'due today'}`, 'goals'); }
+    if (k.checkin.on && weekday(d) === Number(k.checkin.day) && !what.checked(d)) add(`checkin:${d}`, at(d, k.checkin.at), `${what.name} has the kettle on`, 'Two minutes to look back at the week?', 'bao');
+    if (k.rate.on && !what.rated(d)) add(`rate:${d}`, at(d, k.rate.at), 'How was today?', 'Give the day its colour.', 'calendar');
+    if (k.study.on && k.study.week.includes(weekday(d)) && !what.studied(d)) add(`study:${d}`, at(d, k.study.at), 'Time to study', `${what.name} has found the glasses. Even ten minutes makes a bun.`, 'study');
+    if (k.training.on && k.training.week.includes(weekday(d)) && !what.trained(d)) add(`training:${d}`, at(d, k.training.at), 'Time to train', 'Short and easy still counts.', 'training');
+    if (k.copy.on && d.endsWith('-01')) add(`copy:${d}`, at(d, k.copy.at), 'Save a copy of Daybook?', 'Settings, then Data and account.', 'settings');
+  }
+  return out.sort((a, b) => a.at.localeCompare(b.at)).slice(0, 200);
+}

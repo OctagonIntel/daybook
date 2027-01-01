@@ -28,6 +28,8 @@ http.createServer(async (req, res) => {
     if (url.pathname === '/auth/v1/logout') return send(204);
     if (url.pathname.startsWith('/rest/')) {
       if (req.headers.authorization !== 'Bearer ' + access) return send(401, { code: 'PGRST301', message: 'JWT expired' });
+      const call = url.pathname.match(/\/rpc\/(reminder_\w+)$/)?.[1], names = { reminder_key: ['fresh'], reminder_device: ['endpoint', 'p256dh', 'auth_key'], reminder_device_off: ['endpoint'], reminder_list: ['items'] }[call];
+      if (names) { const given = names.filter(n => n in body), rows = await as('authenticated', USER, `select public.${call}(${given.map((n, i) => `${n} => $${i + 1}`)}) v`, given.map(n => (typeof body[n] === 'object' ? JSON.stringify(body[n]) : body[n]))); return send(200, rows[0].v || null); }
       if (url.pathname.endsWith('/rpc/apply_ops')) { await as('authenticated', USER, 'select public.apply_ops($1)', [JSON.stringify(body.ops)]); return send(204); }
       return send(200, await as('authenticated', USER, 'select id, data, rev from public.records where rev > $1 order by rev limit $2', [url.searchParams.get('rev').slice(3), url.searchParams.get('limit')]));
     }
