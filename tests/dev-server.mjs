@@ -7,17 +7,28 @@ import { database } from './stand-in.mjs';
 
 const PUBLIC = fileURLToPath(new URL('../public/', import.meta.url));
 const PORT = 8421, USER = '00000000-0000-0000-0000-00000000000a';
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 const { as } = await database([USER]);
+const files = new Map();
 let n = 0, access = '', refresh = '';
 
 http.createServer(async (req, res) => {
   const send = (status, value) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(value === undefined ? '' : JSON.stringify(value)); };
   const url = new URL(req.url, 'http://x');
-  let text = '';
-  for await (const c of req) text += c;
-  const body = text ? JSON.parse(text) : {};
+  const parts = [];
+  for await (const c of req) parts.push(c);
+  const raw = Buffer.concat(parts);
+  const body = raw.length && req.headers['content-type'] === 'application/json' ? JSON.parse(raw) : {};
   try {
+    if (url.pathname.startsWith('/storage/')) {
+      if (req.headers.authorization !== 'Bearer ' + access) return send(400, { statusCode: '403', message: 'jwt expired' });
+      const name = url.pathname.replace(/^\/storage\/v1\/object\/(authenticated\/)?vault\/?/, '');
+      if (req.method === 'DELETE') { body.prefixes.forEach(p => files.delete(p)); return send(200, []); }
+      if (req.method === 'POST') { files.set(name, raw); return send(200, { Key: name }); }
+      if (!files.has(name)) return send(400, { statusCode: '404', message: 'Object not found' });
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream' });
+      return res.end(files.get(name));
+    }
     if (url.pathname === '/auth/v1/token') {
       const ok = url.searchParams.get('grant_type') === 'password' ? body.email === 'test@example.com' && body.password === 'test' : body.refresh_token === refresh;
       if (!ok) return send(400, { error_code: 'invalid_credentials', msg: 'Invalid login credentials' });

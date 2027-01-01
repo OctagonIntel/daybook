@@ -124,6 +124,25 @@ function metrics() {
   ];
 }
 
+// Every Monday starts blank. Finished weeks are kept here.
+function archive(now, target) {
+  const weeks = new Map();
+  for (const m of all('meal')) if (m.title && m.date < now) { const w = weekStart(m.date); weeks.set(w, [...(weeks.get(w) || []), m]); }
+  const list = [...weeks].sort((a, b) => b[0].localeCompare(a[0]));
+  const again = meals => {
+    const before = [];
+    for (const m of meals) { const date = addDays(target, (new Date(m.date) - new Date(weekStart(m.date))) / 864e5), id = mealId(date, m.slot); if (date >= today() && !get(id)?.title) { before.push(id); save(id, { title: m.title, ingredients: m.ingredients || '', kcal: m.kcal || 0, made: false }); } }
+    toast(before.length ? `${before.length} meals copied` : 'Every free slot is already planned', before.length ? () => before.forEach(id => save(id, { title: '', ingredients: '', kcal: 0 })) : null);
+  };
+  return list.length > 0 && h('section', { class: 'block' }, h('h3', {}, 'Past weeks'), list.slice(0, ui.open.allweeks ? 200 : 4).map(([w, meals]) => {
+    const days = [...new Set(meals.map(m => m.date))].sort(), rated = range(w, addDays(w, 6)).map(ratingOf).filter(Boolean);
+    return h('details', { class: 'week', open: ui.open['week' + w], ontoggle: e => { ui.open['week' + w] = e.target.open; } },
+      h('summary', {}, `${fmt(w, { day: 'numeric', month: 'short' })} – ${fmt(addDays(w, 6), { day: 'numeric', month: 'short' })}`, h('span', { class: 'meta' }, ` ${meals.filter(m => m.made).length} of ${meals.length} eaten${rated.length ? `, days averaged ${(rated.reduce((t, r) => t + r, 0) / rated.length).toFixed(1)}` : ''}`)),
+      h('table', { class: 'full' }, h('tbody', {}, days.map(d => h('tr', {}, h('th', { scope: 'row' }, fmt(d, { weekday: 'short' })), h('td', {}, meals.filter(m => m.date === d).sort((a, b) => SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot)).map(m => h('div', { class: m.made ? '' : 'soft' }, `${m.slot}: ${m.title}${m.made ? '' : ' (not eaten)'}`))))))),
+      h('button', { onclick: () => again(meals) }, target === now ? 'Plan these again this week' : 'Plan these again next week'));
+  }), list.length > 4 && !ui.open.allweeks && h('button', { class: 'quiet', onclick: () => { ui.open.allweeks = true; requestRender(); } }, `Show all ${list.length} weeks`));
+}
+
 register({
   id: 'meals', name: 'Meals', about: 'Plan meals. Eaten ones go to your food log, and ingredients to your buy list.',
   signals: [{ id: 'meals.made', label: 'Planned meals eaten', count: d => mealsOn(d).filter(m => m.made).length }],
@@ -141,22 +160,24 @@ register({
     return out;
   },
   marks: date => mealsOn(date).map(m => ({ kind: 'meal', text: m.title, done: m.made })),
-  day: date => h('section', { class: 'block' }, h('h3', {}, 'Meals'), names(), dayMeals(date)),
+  brief: date => { const m = mealsOn(date); return m.length ? m.map(x => x.title).join(', ') : 'Plan a meal'; },
+  day: date => [names(), dayMeals(date)],
+  report(days) {
+    const meals = days.flatMap(mealsOn).filter(m => m.date <= today());
+    if (!meals.length) return null;
+    const eaten = meals.filter(m => m.made), slots = slotStats(), worst = slots.filter(s => s.planned >= 4).sort((a, b) => a.eaten / a.planned - b.eaten / b.planned)[0], names = new Set(eaten.map(m => m.title.toLowerCase())), best = past().filter(r => r.rated >= 3).sort((a, b) => b.rating - a.rating)[0];
+    return { line: `You ate ${eaten.length} of ${meals.length} planned meals.`, facts: [eaten.length > 3 && `${names.size} different meals${names.size <= eaten.length / 3 ? '. A new one might be fun' : ''}.`, worst && worst.eaten / worst.planned < 0.6 && `${worst.slot} is the one you skip most: ${worst.eaten} of ${worst.planned} in the last 30 days.`, best && `Days with ${best.title} average ${best.rating.toFixed(1)} out of 5.`] };
+  },
   view() {
-    const start = weekStart(ui.mealDate || ui.date);
-    const days = range(start, addDays(start, 6));
-    const go = d => { ui.mealDate = d; requestRender(); };
-    return h('div', { class: 'page wide' }, names(),
-      h('div', { class: 'bar' },
-        h('h2', {}, `${fmt(start, { day: 'numeric', month: 'short' })} – ${fmt(days[6], { day: 'numeric', month: 'short' })}`),
-        h('div', { class: 'row' },
-          h('button', { 'aria-label': 'Previous week', onclick: () => go(addDays(start, -7)) }, '‹'),
-          h('button', { onclick: () => go(today()) }, 'This week'),
-          h('button', { 'aria-label': 'Next week', onclick: () => go(addDays(start, 7)) }, '›'),
-          can('shopping.add') && h('button', { class: 'primary', onclick: () => toShopping(days.flatMap(mealsOn)) }, 'Add week to buy list'))),
+    const now = weekStart(today()), start = ui.nextWeek ? addDays(now, 7) : now, days = range(start, addDays(start, 6));
+    const earlier = days.filter(d => d < today()), ahead = days.filter(d => d >= today());
+    const dayCard = d => h('section', { class: 'mealday' + (d === today() ? ' now' : '') }, h('h3', {}, d === today() ? 'Today' : fmt(d, { weekday: 'long' }), h('span', { class: 'meta' }, ' ' + fmt(d, { day: 'numeric', month: 'short' }))), dayMeals(d));
+    return h('div', { class: 'page' }, names(),
+      h('div', { class: 'bar' }, h('h2', {}, 'Meals'), h('div', { class: 'switch', role: 'group', 'aria-label': 'Week' }, [[false, 'This week'], [true, 'Next week']].map(([v, l]) => h('button', { 'aria-pressed': String(!!ui.nextWeek === v), onclick: () => { ui.nextWeek = v; requestRender(); } }, l)))),
       weekTiles(days),
-      h('div', { class: 'week' }, days.map(d => h('section', { class: 'weekday' + (d === today() ? ' now' : '') },
-        h('h3', {}, fmt(d, { weekday: 'long', day: 'numeric' })), h('div', { class: 'slots' }, SLOTS.map(s => slotRow(d, s, 'w')))))),
-      metrics());
+      earlier.some(d => mealsOn(d).length) && h('details', { open: ui.open.earlier, ontoggle: e => { ui.open.earlier = e.target.open; } }, h('summary', {}, 'Earlier this week'), earlier.map(dayCard)),
+      ahead.map(dayCard),
+      can('shopping.add') && ahead.flatMap(mealsOn).some(m => !m.made) && h('div', { class: 'row block' }, h('button', { onclick: () => toShopping(ahead.flatMap(mealsOn).filter(m => !m.made)) }, 'Add what’s missing to my buy list')),
+      archive(now, start), h('details', { class: 'block', open: ui.open.mealstats, ontoggle: e => { ui.open.mealstats = e.target.open; } }, h('summary', {}, 'Favourites and habits'), metrics()));
   },
 });
