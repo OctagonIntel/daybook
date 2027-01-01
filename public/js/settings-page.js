@@ -1,6 +1,7 @@
 // Settings: looks, menu, calendar, modules, privacy, data and account.
 import { h, ui, settings, set, allModules, enabled, moduleName, waiting, exportData, today, requestRender } from './core.js';
 import { THEMES, theme, paper, isDark } from './looks.js';
+import { heatOf } from './blend.js';
 import { reminderSettings } from './reminders.js';
 import { user } from './cloud.js';
 import { LEVELS } from './modules/rating.js';
@@ -13,7 +14,7 @@ const field = (label, name, attrs, about, number) => h('label', { class: 'settin
 const group = (id, title, about, body) => h('details', { class: 'group', open: !!ui.open['set' + id], ontoggle: e => { if (!!ui.open['set' + id] !== e.target.open) { ui.open['set' + id] = e.target.open; } } }, h('summary', {}, h('span', {}, title), h('span', { class: 'meta' }, about)), h('div', { class: 'groupbody' }, body()));
 
 // A tiny calendar in the theme's own colours.
-const preview = t => { const p = paper(t, isDark()); return h('span', { class: 'mock', 'aria-hidden': 'true', vars: { ground: p.ground, sheet: p.sheet, act: p.act, press: p.press } }, h('span', {}, [0, 2, 3, 4, 1, 3, 5, 4, 0, 3].map(n => h('i', n ? { vars: { c: t.heat[n - 1] } } : {}))), h('b')); };
+const preview = t => { const p = paper(t, isDark()), heat = heatOf(t, isDark()); return h('span', { class: 'mock', 'aria-hidden': 'true', vars: { ground: p.ground, sheet: p.sheet, act: p.act, press: p.press } }, h('span', {}, [0, 2, 3, 4, 1, 3, 5, 4, 0, 3].map(n => h('i', n ? { vars: { c: heat[n - 1] } } : {}))), h('b')); };
 function looks() {
   const now = settings().theme || 'ember', own = theme();
   const color = (label, value, change) => h('label', { class: 'swatch' }, h('input', { type: 'color', k: 'own' + label, value, onchange: e => change(e.target.value) }), h('span', {}, label));
@@ -21,15 +22,16 @@ function looks() {
   const hue = h('input', { type: 'range', min: 0, max: 359, k: 'ownhue', value: own.hue, 'aria-label': 'Background colour', onchange: e => mine({ hue: Number(e.target.value), tint: own.tint || 0.018 }) });
   const tint = h('input', { type: 'range', min: 0, max: 50, k: 'owntint', value: Math.round(own.tint * 1000), 'aria-label': 'Background strength', onchange: e => mine({ tint: Number(e.target.value) / 1000 }) });
   return [
+    choice('Light or dark', 'mode', [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], 'auto'), h('p', { class: 'meta' }, 'Auto follows your device.'),
     h('div', { class: 'themes' }, [...Object.entries(THEMES), ...(settings().own ? [['own', { ...THEMES.ember, ...settings().own, name: 'Your own', about: '' }]] : [])].map(([id, t]) => h('button', { 'aria-pressed': String(now === id), onclick: () => save({ theme: id }) }, preview(t), h('span', { class: 'themename' }, t.name), h('span', { class: 'meta' }, t.about || 'Mixed by you')))),
-    choice('Light or dark', 'mode', [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], 'auto'),
     choice('Text size', 'size', [['small', 'S'], ['normal', 'M'], ['large', 'L'], ['huge', 'XL']], 'normal'),
     choice('Spacing', 'space', [['tight', 'Tight'], ['normal', 'Normal'], ['airy', 'Airy']], 'normal'),
     choice('Corners', 'corners', [['square', 'Square'], ['normal', 'Soft'], ['round', 'Round']], 'normal'),
     choice('Lettering', 'font', [['plain', 'Plain'], ['rounded', 'Round'], ['serif', 'Book'], ['mono', 'Typed']], 'plain'),
     h('h4', {}, 'Mix your own theme'), h('p', { class: 'meta' }, 'Changing anything here starts a theme of your own. Text stays readable whatever you pick.'),
     h('div', { class: 'mixer' }, h('label', {}, 'Background colour', hue), h('label', {}, 'How strong', tint)),
-    h('div', { class: 'swatches' }, color('Buttons', own.accent || '#8a8480', v => mine({ accent: v })), own.heat.map((c, i) => color(settings().words?.[i] || LEVELS[i], c, v => mine({ heat: own.heat.map((x, j) => (j === i ? v : x)) })))),
+    h('div', { class: 'swatches' }, color('Buttons', own.accent || '#8a8480', v => mine({ accent: v })), heatOf(own, isDark()).map((c, i, all) => color(settings().words?.[i] || LEVELS[i], c, v => mine({ heat: all.map((x, j) => (j === i ? v : x)) })))),
+    Array.isArray(own.heat) && h('button', { class: 'quiet', onclick: () => mine({ heat: THEMES.ember.heat }) }, 'Blend the day colours for me'),
   ];
 }
 function menu() {

@@ -126,6 +126,9 @@ export function read(raw, { now, things = {}, levels = [] }) {
   return { do: 'lost', text: raw.trim(), ask, near: find(t, open, 0.34).slice(0, 2) };
 }
 const QUESTIONS = [
+  ['game', /\b(play|game)\b.*\b(game|play|something|rock|with)\b|\brock,? paper|^(play|games?)$/],
+  ['talk', /^(let'?s |can we |want to )?(talk|chat|gossip)( with me| to me| about (something|anything))?$|\btalk to me\b|\bi'?m (so )?bored\b|^bored$|\btell me something\b|\bask me (something|anything|a question)\b|\blet'?s (talk|chat)\b/],
+  ['cook', /\bwhat (can|should|could) (i|we) (cook|make|eat)\b|\bwhat'?s for (dinner|lunch|supper)\b/],
   ['help', /^(help|\?+|commands)$|\bwhat can (you|i)\b|\bhow do(es)? (you|this|i use) /],
   ['study', /\bhow (much|long|many).*\b(stud|hours|focus|revis)|\bstud(y|ied|ying)\b.*\b(so far|this week|total|hours|progress)/],
   ['train', /\b(train|workout|exercise|gym|points)\w*\b.*\b(week|so far|today|much|many|doing)|\bhow (much|many).*\b(train|exercis|workout)/],
