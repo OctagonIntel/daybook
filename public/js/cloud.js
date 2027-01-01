@@ -51,6 +51,7 @@ async function rest(path, body) {
     return call('/rest/v1/' + path, { token: await token(t), body });
   }
 }
+export const remind = (name, body) => rest('rpc/reminder_' + name, body);
 export const push = ops => rest('rpc/apply_ops', { ops });
 export async function pull(since) {
   const out = [];
