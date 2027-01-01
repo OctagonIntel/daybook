@@ -55,6 +55,7 @@ async function rest(path, body) {
   }
 }
 export const remind = (name, body) => rest('rpc/reminder_' + name, body);
+export const share = (name, body) => rest('rpc/share_' + name, body);
 export const push = ops => rest('rpc/apply_ops', { ops });
 export async function pull(since) {
   const out = [];
