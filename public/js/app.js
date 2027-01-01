@@ -1,11 +1,11 @@
 // The shell: calendar, year heat map, day panel, settings. Modules fill in the rest.
-import { h, ui, mount, requestRender, enabled, allModules, settings, set, today, addDays, addMonths, monthStart, monthEnd, weekStart, range, fmt, link, sync, waiting, signOut, exportData, toast } from './core.js';
+import { h, svg, ui, mount, requestRender, enabled, allModules, settings, set, today, addDays, addMonths, monthStart, monthEnd, weekStart, range, fmt, link, sync, waiting, signOut, exportData, toast } from './core.js';
 import { user, signIn } from './cloud.js';
 import { ratingOf, LEVELS } from './modules/rating.js';
 import './modules/plans.js';
 import './modules/meals.js';
 import './modules/goals.js';
-import './modules/shopping.js';
+import './modules/food.js';
 import './modules/insights.js';
 // To add a module: create modules/yours.js, call register({...}) in it, and import it here.
 
@@ -58,14 +58,14 @@ function calendarPage() {
   return h('div', { class: 'calendar' },
     h('div', { class: 'board' },
       h('div', { class: 'bar' },
-        h('h2', {}, year ? ui.month.slice(0, 4) : fmt(ui.month, { month: 'long', year: 'numeric' })),
-        h('div', { class: 'row' },
-          h('div', { class: 'switch', role: 'group', 'aria-label': 'Calendar view' }, [['month', 'Month'], ['year', 'Year']].map(([m, l]) => h('button', { 'aria-pressed': String(ui.mode === m), onclick: () => { ui.mode = m; requestRender(); } }, l))),
-          h('button', { 'aria-label': year ? 'Previous year' : 'Previous month', onclick: () => move(-1) }, '‹'),
-          h('button', { onclick: () => pick(today()) }, 'Today'),
-          h('button', { 'aria-label': year ? 'Next year' : 'Next month', onclick: () => move(1) }, '›'))),
+        h('div', { class: 'stepmonth' },
+          h('button', { class: 'quiet', 'aria-label': year ? 'Previous year' : 'Previous month', onclick: () => move(-1) }, '‹'),
+          h('h2', {}, year ? ui.month.slice(0, 4) : fmt(ui.month, { month: 'long', year: 'numeric' })),
+          h('button', { class: 'quiet', 'aria-label': year ? 'Next year' : 'Next month', onclick: () => move(1) }, '›')),
+        h('div', { class: 'switch', role: 'group', 'aria-label': 'Calendar view' }, [['month', 'Month'], ['year', 'Year']].map(([m, l]) => h('button', { 'aria-pressed': String(ui.mode === m), onclick: () => { ui.mode = m; requestRender(); } }, l)))),
       year ? yearView() : monthView(),
-      has('rating') && h('div', { class: 'legend', 'aria-hidden': 'true' }, LEVELS.map((l, i) => h('span', {}, h('i', { class: `heat${i + 1}` }), l)))),
+      h('div', { class: 'legend' }, has('rating') && LEVELS.map((l, i) => h('span', { 'aria-hidden': 'true' }, h('i', { class: `heat${i + 1}` }), l)),
+        (ui.date !== today() || ui.month !== monthStart(today())) && h('button', { class: 'gotoday', onclick: () => pick(today()) }, 'Today'))),
     h('aside', { class: 'day', 'aria-label': 'Selected day' },
       h('header', {}, h('p', { class: 'meta' }, ui.date === today() ? 'Today' : fmt(ui.date, { year: 'numeric' })), h('h2', {}, fmt(ui.date, { weekday: 'long', day: 'numeric', month: 'long' }))),
       enabled().map(m => m.day?.(ui.date))));
@@ -117,13 +117,25 @@ function signInPage() {
 }
 const setupPage = () => h('main', { class: 'signin' }, h('h1', {}, 'Almost ready'), h('p', {}, 'Daybook needs its database address. Follow the setup steps in README.md, then add the two values to public/js/config.js.'));
 
+const ICONS = {
+  calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+  meals: 'M7 3v18M4 3v5a3 3 0 0 0 6 0V3M17 21V3c-3 1-4 5-4 9h4',
+  goals: 'M6 21V4M6 4h12l-3 4 3 4H6',
+  shopping: 'M3 11h18a9 9 0 0 1-5 8H8a9 9 0 0 1-5-8zM9 3v4M14 3v4',
+  insights: 'M5 20v-7M12 20V5M19 20v-10',
+};
+function icon(id) {
+  if (!ICONS[id]) return null;
+  return svg('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, svg('path', { d: ICONS[id] }));
+}
+
 function app() {
   if (link.state === 'setup') return setupPage();
   if (link.state === 'locked') return signInPage();
   const views = enabled().filter(m => m.view && (!m.needs || has(m.needs)));
   const view = views.find(m => m.id === ui.view);
   const open = id => { ui.view = id; ui.edit = null; ui.leaving = false; requestRender(); scrollTo(0, 0); };
-  const tab = (id, name) => h('button', { 'aria-current': (view?.id || (ui.view === 'settings' ? 'settings' : 'calendar')) === id ? 'page' : null, onclick: () => open(id) }, name);
+  const tab = (id, name) => h('button', { 'aria-current': (view?.id || (ui.view === 'settings' ? 'settings' : 'calendar')) === id ? 'page' : null, onclick: () => open(id) }, icon(id), name);
   const n = waiting();
   const status = { online: n ? 'Saving…' : 'Synced', offline: n ? `Offline. ${n} ${n === 1 ? 'change' : 'changes'} saved here` : 'Offline', error: link.error }[link.state] || 'Connecting…';
   return h('div', { class: 'shell' },

@@ -1,5 +1,6 @@
 // Goals: a target, counted by hand or by any signal another module offers.
 import { register, all, get, set, newId, remove, settle, h, ui, today, fmt, range, weekStart, addDays, monthStart, monthEnd, signals, can, act, toast, requestRender } from '../core.js';
+import { timeline, standing } from './goal-timeline.js';
 
 const PERIODS = { day: 'each day', week: 'each week', month: 'each month', year: 'each year', once: 'in total' };
 const checks = (date, goal) => (goal ? get(`check:${goal.id}:${date}`)?.n || 0 : all('check').filter(c => c.date === date).reduce((t, c) => t + (c.n || 0), 0));
@@ -67,6 +68,20 @@ register({
   id: 'goals', name: 'Goals', about: 'Targets that count by themselves from your plans, meals and ratings.',
   signals: [{ id: 'goals.check', label: 'I’ll count it myself', insight: 'Goal progress logged', count: checks }],
   actions: { 'goals.list': goals },
+  insights() {
+    const out = [], word = { day: 'days', week: 'weeks', month: 'months', year: 'years' };
+    for (const g of goals()) {
+      const n = progress(g, today());
+      if (n === null) continue;
+      const s = standing(g, n, span(g, today()));
+      if (s.state === 'behind') out.push({ next: true, text: `${g.title} is behind pace: ${n} of ${g.target}, ${s.left ? `${s.left} ${s.left === 1 ? 'day' : 'days'} left` : 'last day'}.`, label: 'Open Goals', go: 'goals' });
+      if (!word[g.period]) continue;
+      let run = 0;
+      for (let d = addDays(span(g, today())[0], -1); d >= g.start && run < 60 && progress(g, d) >= g.target; d = addDays(span(g, d)[0], -1)) run++;
+      if (run >= 2) out.push({ weight: 3, text: `${g.title}: target met ${run}${run === 60 ? '+' : ''} ${word[g.period]} in a row.` });
+    }
+    return out;
+  },
   marks: date => goals().filter(g => g.signal === 'goals.check' && checks(date, g)).map(g => ({ kind: 'goal', text: g.title, done: true })),
   day(date) {
     const list = goals().filter(g => g.period !== 'once' || (date >= g.start && (!g.due || date <= g.due)));
@@ -80,7 +95,7 @@ register({
         h('div', { class: 'goaltext' },
           h('span', { class: 'title' }, g.title),
           h('span', { class: 'meta' }, [`${g.target} ${PERIODS[g.period]}`, g.signal !== 'goals.check' && signalOf(g)?.label, g.due && `by ${fmt(g.due, { day: 'numeric', month: 'short', year: 'numeric' })}`].filter(Boolean).join(' · ')),
-          meter(g, now),
+          signalOf(g) ? timeline(g, span, progress, d => signalOf(g).count(d, g)) : meter(g, now),
           h('div', { class: 'row' },
             h('button', { 'aria-label': `Edit ${g.title}`, onclick: () => { ui.edit = g.id; requestRender(); } }, 'Edit'),
             can('plans.add') && h('button', {
