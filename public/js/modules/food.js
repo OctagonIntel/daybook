@@ -2,6 +2,7 @@
 import { register, all, on, get, getAny, put, set, newId, remove, settle, settings, h, ui, today, addDays, range, daysBetween, fmt, act, toast, requestRender } from '../core.js';
 import { norm, foodKey, parse, portions } from './food-text.js';
 import { columns, tile } from './chart.js';
+import { search, barcode } from './food-library.js';
 
 const foodId = name => 'food:' + foodKey(name);
 const foodNamed = name => get(foodId(name));
@@ -42,15 +43,19 @@ function atHome() {
 }
 
 // ---------- kcal ----------
+const MACROS = [['p', 'Protein'], ['c', 'Carbs'], ['f', 'Fat']];
 function kcalOf(e) {
-  if (typeof e.kcal === 'number') return { kcal: e.kcal, missing: false };
-  let kcal = 0, missing = !!e.unknown || !Object.keys(e.items || {}).length;
-  for (const [f, n] of Object.entries(e.items || {})) { const each = getAny(f)?.kcal; if (each) kcal += each * n; else missing = true; }
-  return { kcal, missing };
+  const out = { kcal: 0, missing: !!e.unknown || !Object.keys(e.items || {}).length, p: 0, c: 0, f: 0 };
+  for (const [id, n] of Object.entries(e.items || {})) {
+    const food = getAny(id);
+    if (food?.kcal) out.kcal += food.kcal * n; else out.missing = true;
+    for (const [m] of MACROS) out[m] += (food?.[m] || 0) * n;
+  }
+  return typeof e.kcal === 'number' ? { ...out, kcal: e.kcal, missing: false } : out;
 }
 function dayTotal(date) {
-  const eaten = on('eat', date).map(kcalOf);
-  return { count: eaten.length, kcal: eaten.reduce((t, e) => t + e.kcal, 0), missing: eaten.filter(e => e.missing).length };
+  const eaten = on('eat', date).map(kcalOf), sum = k => eaten.reduce((t, e) => t + e[k], 0);
+  return { count: eaten.length, kcal: sum('kcal'), p: sum('p'), c: sum('c'), f: sum('f'), missing: eaten.filter(e => e.missing).length };
 }
 function ingredients(meal) {
   const items = {};
@@ -87,7 +92,7 @@ function buyList() {
     .sort((a, b) => a.got - b.got || a.text.localeCompare(b.text));
   const got = list.filter(g => g.got);
   const text = h('input', { k: 'shopnew', 'aria-label': 'Item to buy', placeholder: 'e.g. 6 eggs', maxlength: 200 });
-  return h('section', { class: 'block' },
+  return h('section', {},
     h('div', { class: 'bar' }, h('h3', {}, 'To buy'),
       got.length > 0 && h('button', { onclick: () => put(...got.flatMap(g => g.items).map(i => ({ id: i.id, patch: { cleared: true } }))) }, `Clear ${got.length} bought`)),
     h('form', { class: 'row add', onsubmit: e => { e.preventDefault(); const v = text.value.trim(); if (!v) return; text.value = ''; settle(text); set(newId('shop'), { type: 'shop', text: v, got: false }); } },
@@ -102,32 +107,49 @@ function buyList() {
 }
 
 // ---------- eaten ----------
-const foodNames = () => h('datalist', { id: 'foodnames' }, all('food').map(f => f.name).sort().map(n => h('option', { value: n })));
 
-function eatForm(date) {
-  const k = 'eat' + date;
-  const name = h('input', {
-    k: k + 'n', list: 'foodnames', required: true, maxlength: 200, autocomplete: 'off', placeholder: 'e.g. Banana',
-    onchange: () => { const f = foodNamed(name.value); each.placeholder = f?.kcal ? String(f.kcal) : 'Optional'; },
-  });
-  const n = h('input', { k: k + 'q', type: 'number', min: 0.01, max: 1000, step: 'any', required: true, value: 1 });
-  const each = h('input', { k: k + 'c', type: 'number', min: 0, max: 20000, step: 'any', placeholder: 'Optional' });
+// One form for both jobs: log something eaten, or add something to what's at home.
+function foodForm(date) {
+  const k = date ? 'eat' + date : 'home', saved = () => ui.picked?.[k];
+  const name = h('input', { k: k + 'n', required: true, maxlength: 200, autocomplete: 'off', placeholder: 'Search, e.g. banana', 'aria-autocomplete': 'list' });
+  const amount = h('input', { k: k + 'q', required: true, value: '1', maxlength: 12, pattern: '\\s*\\d+([.,]\\d+)?\\s*([gG]|[kK][gG]|[mM][lL]|[lL])?\\s*', title: 'A number of portions, or a weight such as 150 g' });
+  const each = h('input', { k: k + 'c', type: 'number', min: 0, max: 20000, step: 'any', placeholder: saved()?.kcal ? String(saved().kcal) : 'Optional' });
+  const list = h('ul', { class: 'found', hidden: true }), unit = h('span', { class: 'meta' }, saved()?.portion ? `Portion: ${saved().portion}` : 'Portions, or a weight like 150 g');
+  let turn = 0;
+  const choose = f => { (ui.picked ||= {})[k] = f; name.value = f.name; each.placeholder = f.kcal ? String(f.kcal) : 'Optional'; unit.textContent = f.portion ? `Portion: ${f.portion}` : 'Portions, or a weight like 150 g'; list.hidden = true; amount.focus(); amount.select(); };
+  const look = async () => {
+    const text = name.value.trim(), mine = ++turn;
+    if (saved() && saved().name !== text) ui.picked[k] = null;
+    if (text.length < 2) { list.hidden = true; return; }
+    const own = all('food').filter(f => f.name.toLowerCase().includes(text.toLowerCase())).slice(0, 4), found = (await search(text)).filter(f => !own.some(o => foodKey(o.name) === foodKey(f.name)));
+    if (mine !== turn || !list.isConnected) return;
+    list.replaceChildren(...[...own, ...found].map(f => h('li', {}, h('button', { type: 'button', onclick: () => choose(f) }, h('span', {}, f.name), h('span', { class: 'meta' }, f.kcal ? `${kc(f.kcal)} kcal, ${f.portion || 'each'}` : 'saved, no kcal')))));
+    list.hidden = !list.children.length;
+  };
+  name.addEventListener('input', look);
+  const scan = h('input', { k: k + 'b', inputmode: 'numeric', maxlength: 20, placeholder: 'Number under the barcode', 'aria-label': 'Barcode' }), says = h('p', { class: 'meta', role: 'status' }, 'Looks the number up at Open Food Facts. Nothing else is sent.');
   return h('form', {
     class: 'foodform', onsubmit: e => {
       e.preventDefault();
       if (!name.value.trim()) return;
-      const id = foodId(name.value), old = get(id), qty = Number(n.value), kcal = each.value === '' ? null : Number(each.value), ops = [];
-      if (!old) ops.push({ id, patch: { type: 'food', name: capital(name.value.trim()), portion: '', kcal: kcal || 0, deleted: false } });
-      else if (!old.kcal && kcal) ops.push({ id, patch: { kcal } });
-      const items = { [id]: qty };
-      // A different kcal from the saved one counts for this entry only.
-      const own = kcal !== null && (kcal === 0 || (old?.kcal && old.kcal !== kcal)) ? { kcal: kcal * qty } : {};
-      ops.push({ id: newId('eat'), patch: { type: 'eat', date, name: old?.name || capital(name.value.trim()), items, uses: take(items), ...own } });
-      name.value = ''; n.value = 1; each.value = '';
-      settle(name, n, each);
+      const typed = name.value.trim(), f = saved()?.name === typed ? saved() : null, id = foodId(typed), old = get(id), kcal = each.value === '' ? null : Number(each.value), ops = [];
+      const size = amount.value.trim().match(/^(\d+(?:[.,]\d+)?)\s*(kg|g|ml|l)?$/i), part = { qty: Number(size[1].replace(',', '.')) || 1, unit: (size[2] || '').toLowerCase() };
+      const portion = old?.portion || f?.portion || (part.unit ? `${part.qty} ${part.unit}` : ''), n = portions(part, portion);
+      const fill = { ...(!old && { type: 'food', name: capital(typed), deleted: false }), ...(!old?.portion && portion && { portion }), ...(!old?.kcal && (kcal || f?.kcal) && { kcal: kcal || f.kcal }), ...(!old?.p && !old?.c && !old?.f && f?.p !== undefined && { p: f.p, c: f.c, f: f.f }) };
+      if (Object.keys(fill).length) ops.push({ id, patch: fill });
+      if (date) {
+        const items = { [id]: n }, base = old?.kcal || fill.kcal; // a different kcal from the saved one counts for this entry only
+        ops.push({ id: newId('eat'), patch: { type: 'eat', date, name: old?.name || capital(typed), items, uses: take(items), ...(kcal !== null && kcal !== base && { kcal: kcal * n }) } });
+      } else {
+        if (old && kcal) ops.push({ id, patch: { kcal } });
+        ops.push(stockOp(id, n));
+      }
+      name.value = ''; amount.value = '1'; each.value = ''; if (ui.picked) ui.picked[k] = null;
+      settle(name, amount, each);
       put(...ops);
     },
-  }, h('label', { class: 'grow' }, 'Food', name), h('label', {}, 'Portions', n), h('label', {}, 'kcal each', each), h('button', { class: 'primary' }, 'Log'));
+  }, h('div', { class: 'grow finder' }, h('label', {}, date ? 'What did you eat?' : 'Add to your kitchen', name), list), h('label', {}, 'How much', amount), h('label', {}, 'kcal per portion', each), h('button', { class: 'primary' }, date ? 'Log' : 'Add'), h('div', { class: 'full' }, unit),
+  h('details', { class: 'full', open: ui.open.barcode, ontoggle: e => { ui.open.barcode = e.target.open; } }, h('summary', {}, 'From a barcode'), h('div', { class: 'row steps-add' }, scan, h('button', { type: 'button', onclick: async () => { says.textContent = 'Looking…'; try { const f = await barcode(scan.value); scan.value = ''; settle(scan); choose(f); says.textContent = `Found ${f.name}. Check the kcal against the packet.`; } catch (err) { says.textContent = err.message; } } }, 'Look up')), says));
 }
 function eatenList(date) {
   const planned = (act('meals.on', date) || []).filter(m => !m.made);
@@ -153,6 +175,7 @@ function totalLine(date) {
   return h('div', {},
     h('p', { class: 'kcal' }, h('strong', {}, kc(t.kcal)), ' kcal', aim > 0 && h('span', { class: 'meta' }, gap >= 0 ? `${kc(gap)} left of ${kc(aim)}` : `${kc(-gap)} over ${kc(aim)}`)),
     aim > 0 && h('div', { class: 'meter', role: 'progressbar', 'aria-label': 'kcal eaten', 'aria-valuemin': 0, 'aria-valuemax': aim, 'aria-valuenow': Math.min(aim, Math.round(t.kcal)), vars: { pct: Math.min(100, (t.kcal / aim) * 100) + '%' } }),
+    t.p + t.c + t.f > 0 && h('div', { class: 'macros' }, MACROS.map(([m, l]) => h('span', {}, h('strong', {}, `${Math.round(t[m])} g`), ` ${l.toLowerCase()}`, m === 'p' && settings().protein > 0 && h('span', { class: 'meta' }, ` of ${settings().protein}`)))),
     t.missing > 0 && h('p', { class: 'meta' }, `${t.missing} ${t.missing === 1 ? 'entry has' : 'entries have'} no full kcal, so the real total is higher.`));
 }
 function history(end) {
@@ -172,19 +195,20 @@ function foodEdit(food, level) {
   const k = food.id;
   const kcal = h('input', { k: k + 'c', type: 'number', min: 0, max: 20000, step: 'any', value: food.kcal || '' });
   const portion = h('input', { k: k + 'p', maxlength: 40, placeholder: 'e.g. 100 g', value: food.portion || '' });
+  const macro = Object.fromEntries(MACROS.map(([m]) => [m, h('input', { k: k + m, type: 'number', min: 0, max: 5000, step: 'any', value: food[m] || '' })]));
   const count = h('input', { k: k + 'l', type: 'number', min: 0, max: 100000, step: 'any', value: level ?? '' });
   const close = () => { ui.edit = null; requestRender(); };
   return h('form', {
     class: 'foodform', onsubmit: e => {
       e.preventDefault();
-      const ops = [{ id: food.id, patch: { kcal: Number(kcal.value) || 0, portion: portion.value.trim() } }];
+      const ops = [{ id: food.id, patch: { kcal: Number(kcal.value) || 0, portion: portion.value.trim(), ...Object.fromEntries(MACROS.map(([m]) => [m, Number(macro[m].value) || 0])) } }];
       if (count.value !== '' && Number(count.value) !== level) ops.push(stockOp(food.id, Number(count.value) - (level || 0)));
-      settle(kcal, portion, count);
+      settle(kcal, portion, count, ...Object.values(macro));
       ui.edit = null;
       put(...ops);
     },
   }, h('strong', { class: 'full' }, food.name),
-  h('label', {}, 'kcal per portion', kcal), h('label', {}, 'One portion is', portion), h('label', {}, 'Portions at home', count),
+  h('label', {}, 'kcal per portion', kcal), h('label', {}, 'One portion is', portion), h('label', {}, 'Portions at home', count), MACROS.map(([m, l]) => h('label', {}, `${l}, g`, macro[m])),
   h('div', { class: 'row full' }, h('button', { class: 'primary' }, 'Save'), h('button', { type: 'button', onclick: close }, 'Cancel'),
     h('button', {
       type: 'button', class: 'danger', onclick: () => {
@@ -209,25 +233,11 @@ function foodRow({ food, level, days, low }) {
 function homeSection() {
   const home = atHome(), have = new Set(home.map(x => x.food.id)), rest = all('food').filter(f => !have.has(f.id)).sort((a, b) => a.name.localeCompare(b.name));
   const total = home.reduce((t, x) => t + x.level * (x.food.kcal || 0), 0), aim = target();
-  const name = h('input', { k: 'homen', list: 'foodnames', required: true, maxlength: 200, autocomplete: 'off', placeholder: 'e.g. Eggs' });
-  const n = h('input', { k: 'homeq', type: 'number', min: 0.01, max: 100000, step: 'any', required: true, value: 1 });
-  const each = h('input', { k: 'homec', type: 'number', min: 0, max: 20000, step: 'any', placeholder: 'Optional' });
-  return h('section', { class: 'block' }, h('h3', {}, 'At home'),
+  return h('section', {},
     home.length > 0 && h('div', { class: 'tiles' },
       tile(String(home.filter(x => x.level > 0).length), 'foods in'), tile(String(home.filter(x => x.low).length), 'low or out'),
       total > 0 && tile(kc(total), 'kcal at home', aim > 0 && `about ${show(Math.round((total / aim) * 10) / 10)} days at your target`)),
-    h('form', {
-      class: 'foodform', onsubmit: e => {
-        e.preventDefault();
-        if (!name.value.trim()) return;
-        const id = foodId(name.value), kcal = Number(each.value), old = get(id);
-        const patch = { ...(old ? {} : { type: 'food', name: capital(name.value.trim()), portion: '', deleted: false }), ...(kcal ? { kcal } : {}) };
-        const ops = [...(Object.keys(patch).length ? [{ id, patch }] : []), stockOp(id, Number(n.value))];
-        name.value = ''; n.value = 1; each.value = '';
-        settle(name, n, each);
-        put(...ops);
-      },
-    }, h('label', { class: 'grow' }, 'Food', name), h('label', {}, 'Portions', n), h('label', {}, 'kcal each', each), h('button', { class: 'primary' }, 'Add')),
+    foodForm(null),
     home.length ? h('ul', { class: 'list' }, home.map(foodRow)) : h('p', { class: 'empty' }, 'Add what’s in your kitchen. Logging a food, or ticking a meal that uses it, takes it off here.'),
     rest.length > 0 && h('details', { open: ui.open.savedfoods, ontoggle: e => { ui.open.savedfoods = e.target.open; } }, h('summary', {}, `Other saved foods (${rest.length})`), h('ul', { class: 'list' }, rest.map(food => foodRow({ food })))));
 }
@@ -277,24 +287,32 @@ register({
   insights() {
     const out = [], low = atHome().filter(x => x.low && !listed(x.food));
     if (low.length) out.push({ next: true, text: `Running low: ${low.slice(0, 4).map(x => x.food.name).join(', ')}${low.length > 4 ? ` and ${low.length - 4} more` : ''}.`, label: 'Add to list', run: () => { put(...low.map(x => ({ id: newId('shop'), patch: { type: 'shop', text: x.food.name, got: false } }))); toast('Added to your list'); } });
-    const avg = (a, b) => { const days = range(addDays(today(), a), addDays(today(), b)).map(dayTotal).filter(t => t.count); return days.length >= 4 ? days.reduce((t, d) => t + d.kcal, 0) / days.length : 0; };
-    const now = avg(-7, -1), before = avg(-14, -8), aim = target();
-    if (now) out.push({ weight: 2, text: `You averaged ${kc(now)} kcal a day over the last 7 days${before ? `, ${Math.abs(now - before) < 50 ? 'about the same as' : `${kc(Math.abs(now - before))} ${now > before ? 'more' : 'less'} than`} the week before` : ''}${aim ? `. Your target is ${kc(aim)}` : ''}.` });
     const gaps = range(addDays(today(), -6), today()).reduce((t, d) => t + dayTotal(d).missing, 0);
     if (gaps) out.push({ next: true, text: `${gaps} food ${gaps === 1 ? 'entry' : 'entries'} this week ${gaps === 1 ? 'is' : 'are'} missing kcal, so your totals read low.`, label: 'Open Food', go: 'shopping' });
     return out;
   },
-  day: date => h('section', { class: 'block' }, h('h3', {}, 'Food eaten'), foodNames(), totalLine(date), eatForm(date)),
+  brief: date => { const t = dayTotal(date); return t.count ? `${kc(t.kcal)} kcal` : 'Nothing logged'; },
+  day: date => [totalLine(date), foodForm(date)],
+  report(days) {
+    const logged = days.filter(d => d < today()).map(d => ({ d, ...dayTotal(d) })).filter(t => t.count);
+    if (logged.length < 2) return null;
+    const mean = (l, k) => l.reduce((t, x) => t + x[k], 0) / l.length, aim = target(), half = Math.floor(logged.length / 2), early = mean(logged.slice(0, half), 'kcal'), late = mean(logged.slice(-half), 'kcal'), near = logged.filter(t => aim && Math.abs(t.kcal - aim) <= aim / 10).length, often = new Map();
+    for (const d of days) for (const e of on('eat', d)) often.set(e.name, (often.get(e.name) || 0) + 1);
+    const top = [...often].sort((a, b) => b[1] - a[1])[0], macro = logged.filter(t => t.p + t.c + t.f > 0);
+    return {
+      line: `About ${kc(mean(logged, 'kcal'))} kcal on the days you logged.`,
+      facts: [aim > 0 && `${near} of ${logged.length} logged days were within 10% of your ${kc(aim)} target.`, half >= 4 && (Math.abs(late - early) < 75 ? 'That has been steady throughout.' : `Recently it’s ${kc(Math.abs(late - early))} a day ${late > early ? 'more' : 'less'} than at the start of this period.`), macro.length > 2 && `Typical day: ${Math.round(mean(macro, 'p'))} g protein, ${Math.round(mean(macro, 'c'))} g carbs, ${Math.round(mean(macro, 'f'))} g fat, from foods with known macros.`, top && top[1] > 2 && `Logged most: ${top[0]}, ${top[1]} times.`],
+      chart: () => history(today()),
+    };
+  },
   view() {
     const date = ui.foodDate || today();
     const go = d => { ui.foodDate = d === today() ? null : d; requestRender(); };
-    return h('div', { class: 'page' }, foodNames(),
-      h('div', { class: 'bar' },
-        h('div', { class: 'stepmonth' }, h('button', { class: 'quiet', 'aria-label': 'Previous day', onclick: () => go(addDays(date, -1)) }, '‹'),
-          h('h2', {}, date === today() ? 'Today' : fmt(date, { weekday: 'short', day: 'numeric', month: 'short' })),
-          h('button', { class: 'quiet', 'aria-label': 'Next day', onclick: () => go(addDays(date, 1)) }, '›')),
-        h('label', { class: 'aimset' }, 'Daily target', h('input', { k: 'kcalaim', type: 'number', min: 0, max: 20000, step: 50, placeholder: 'kcal', value: target() || '', onchange: e => set('settings', { type: 'settings', kcal: Number(e.target.value) || 0 }) }))),
-      totalLine(date), eatForm(date), eatenList(date) || h('p', { class: 'empty' }, 'Nothing logged for this day yet.'),
-      history(date), homeSection(), buyList());
+    const tab = ui.foodTab || 'eaten', low = atHome().filter(x => x.low).length, buying = new Set(all('shop').filter(i => !i.cleared && !i.got).map(i => norm(i.text))).size;
+    return h('div', { class: 'page' },
+      h('div', { class: 'bar' }, h('h2', {}, 'Food'), h('div', { class: 'switch', role: 'group', 'aria-label': 'Food' }, [['eaten', 'Eaten'], ['home', low ? `At home (${low} low)` : 'At home'], ['buy', buying ? `To buy (${buying})` : 'To buy']].map(([v, l]) => h('button', { 'aria-pressed': String(tab === v), onclick: () => { ui.foodTab = v; ui.edit = null; requestRender(); } }, l)))),
+      tab === 'home' ? homeSection() : tab === 'buy' ? buyList() : [
+        h('div', { class: 'stepmonth' }, h('button', { class: 'quiet', 'aria-label': 'Previous day', onclick: () => go(addDays(date, -1)) }, '‹'), h('h3', {}, date === today() ? 'Today' : fmt(date, { weekday: 'long', day: 'numeric', month: 'short' })), h('button', { class: 'quiet', 'aria-label': 'Next day', onclick: () => go(addDays(date, 1)) }, '›')),
+        totalLine(date), foodForm(date), eatenList(date), h('section', { class: 'block' }, history(date))]);
   },
 });
