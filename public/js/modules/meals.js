@@ -54,11 +54,25 @@ function slotRow(date, slot, where) {
 
 const names = () => h('datalist', { id: 'mealnames' }, [...new Set(all('meal').map(m => m.title).filter(Boolean))].sort().map(n => h('option', { value: n })));
 
+// The day panel lists only meals in use; the rest wait as buttons.
+function dayMeals(date) {
+  const shown = s => get(mealId(date, s))?.title || ui.open['slot' + mealId(date, s)];
+  const rest = SLOTS.filter(s => !shown(s));
+  return [SLOTS.filter(shown).map(s => slotRow(date, s, 'd')),
+    rest.length > 0 && h('div', { class: 'chips' }, rest.map(s => h('button', {
+      onclick: () => {
+        ui.open['slot' + mealId(date, s)] = true;
+        requestRender();
+        setTimeout(() => document.querySelector(`[data-k="d${mealId(date, s)}"]`)?.focus(), 50);
+      },
+    }, `+ ${s}`)))];
+}
+
 register({
   id: 'meals', name: 'Meals', about: 'Plan meals, then send ingredients to Shopping and prep to Plans.',
   signals: [{ id: 'meals.made', label: 'Planned meals made', count: d => mealsOn(d).filter(m => m.made).length }],
   marks: date => mealsOn(date).map(m => ({ kind: 'meal', text: m.title, done: m.made })),
-  day: date => h('section', { class: 'block' }, h('h3', {}, 'Meals'), names(), SLOTS.map(s => slotRow(date, s, 'd'))),
+  day: date => h('section', { class: 'block' }, h('h3', {}, 'Meals'), names(), dayMeals(date)),
   view() {
     const start = weekStart(ui.mealDate || ui.date);
     const days = range(start, addDays(start, 6));

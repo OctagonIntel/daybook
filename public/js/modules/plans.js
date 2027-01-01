@@ -32,8 +32,10 @@ function form(date, plan) {
   const repeat = h('select', { k: k + 'r', 'aria-label': 'Repeat', value: plan?.repeat || '' }, Object.entries(REPEATS).map(([v, l]) => h('option', { value: v }, l)));
   const goal = goals.length ? h('select', { k: k + 'g', 'aria-label': 'Counts toward goal', value: plan?.goal || '' }, h('option', { value: '' }, 'No goal'), goals.map(g => h('option', { value: g.id }, g.title))) : null;
   const close = () => { ui.edit = null; requestRender(); };
+  // A new plan starts as one line; the details appear once you tap it and stay until you change day.
+  const expand = e => { if (!plan) { ui.open[k] = true; e.currentTarget.classList.remove('brief'); } };
   return h('form', {
-    class: 'planform',
+    class: 'planform' + (plan || ui.open[k] ? '' : ' brief'), onfocusin: expand, onclick: expand,
     onsubmit: e => {
       e.preventDefault();
       if (!title.value.trim()) return;
