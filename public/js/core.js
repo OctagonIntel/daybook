@@ -132,6 +132,12 @@ export function h(tag, props, ...kids) {
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) el._initial = el.value;
   return el;
 }
+export function svg(tag, attrs, ...kids) {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  el.append(...kids.filter(Boolean));
+  return el;
+}
 export const ui = { view: 'calendar', mode: 'month', date: today(), month: monthStart(today()), edit: null, open: {} };
 
 let root, renderApp, queued = false, pressing = false;

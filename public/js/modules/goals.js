@@ -1,5 +1,6 @@
 // Goals: a target, counted by hand or by any signal another module offers.
 import { register, all, get, set, newId, remove, settle, h, ui, today, fmt, range, weekStart, addDays, monthStart, monthEnd, signals, can, act, toast, requestRender } from '../core.js';
+import { timeline } from './goal-timeline.js';
 
 const PERIODS = { day: 'each day', week: 'each week', month: 'each month', year: 'each year', once: 'in total' };
 const checks = (date, goal) => (goal ? get(`check:${goal.id}:${date}`)?.n || 0 : all('check').filter(c => c.date === date).reduce((t, c) => t + (c.n || 0), 0));
@@ -80,7 +81,7 @@ register({
         h('div', { class: 'goaltext' },
           h('span', { class: 'title' }, g.title),
           h('span', { class: 'meta' }, [`${g.target} ${PERIODS[g.period]}`, g.signal !== 'goals.check' && signalOf(g)?.label, g.due && `by ${fmt(g.due, { day: 'numeric', month: 'short', year: 'numeric' })}`].filter(Boolean).join(' · ')),
-          meter(g, now),
+          signalOf(g) ? timeline(g, span, progress, d => signalOf(g).count(d, g)) : meter(g, now),
           h('div', { class: 'row' },
             h('button', { 'aria-label': `Edit ${g.title}`, onclick: () => { ui.edit = g.id; requestRender(); } }, 'Edit'),
             can('plans.add') && h('button', {

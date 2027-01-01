@@ -1,7 +1,7 @@
 // Lets the app open without a connection. Always prefers the newest version when online.
 const CACHE = 'daybook-app';
 const FILES = ['./', 'style.css', 'app.webmanifest', 'icon-192.png', 'icon-512.png', 'js/app.js', 'js/core.js', 'js/cloud.js', 'js/config.js',
-  ...['rating', 'plans', 'meals', 'goals', 'shopping', 'insights'].map(m => `js/modules/${m}.js`)];
+  ...['rating', 'plans', 'meals', 'goals', 'goal-timeline', 'shopping', 'insights'].map(m => `js/modules/${m}.js`)];
 const URLS = new Set(FILES.map(f => new URL(f, self.registration.scope).href));
 
 self.addEventListener('install', e => {
