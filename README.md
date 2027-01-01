@@ -56,3 +56,7 @@ npm install
 npm test        # checks the database rules on a local Postgres, reminders, the study clock and what Bao understands
 npm run dev     # the app with a throwaway database at http://localhost:8421
 ```
+
+## Bao, icons and notification pictures
+
+Bao is drawn in `public/js/bao-art.js`. The app icons and the pictures in `public/notes` are made from the same drawing, so after changing him run `node tools/pictures.mjs "<path to Chrome or Edge>"`. What each kind of reminder shows, and its buttons, is set at the bottom of `public/sw.js`.

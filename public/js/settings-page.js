@@ -1,6 +1,6 @@
 // Settings: looks, menu, calendar, modules, privacy, data and account.
 import { h, ui, settings, set, allModules, enabled, moduleName, waiting, exportData, today, requestRender } from './core.js';
-import { THEMES, theme } from './looks.js';
+import { THEMES, theme, paper, isDark } from './looks.js';
 import { reminderSettings } from './reminders.js';
 import { user } from './cloud.js';
 import { LEVELS } from './modules/rating.js';
@@ -12,6 +12,8 @@ const toggle = (label, on, change, about) => { const b = h('input', { type: 'che
 const field = (label, name, attrs, about, number) => h('label', { class: 'setting' }, h('div', {}, h('span', {}, label), about && h('span', { class: 'meta' }, about)), h('input', { k: 'set' + name, value: settings()[name] || '', ...attrs, onchange: e => save({ [name]: number ? Number(e.target.value) || 0 : e.target.value.trim() }) }));
 const group = (id, title, about, body) => h('details', { class: 'group', open: !!ui.open['set' + id], ontoggle: e => { if (!!ui.open['set' + id] !== e.target.open) { ui.open['set' + id] = e.target.open; } } }, h('summary', {}, h('span', {}, title), h('span', { class: 'meta' }, about)), h('div', { class: 'groupbody' }, body()));
 
+// A tiny calendar in the theme's own colours.
+const preview = t => { const p = paper(t, isDark()); return h('span', { class: 'mock', 'aria-hidden': 'true', vars: { ground: p.ground, sheet: p.sheet, act: p.act, press: p.press } }, h('span', {}, [0, 2, 3, 4, 1, 3, 5, 4, 0, 3].map(n => h('i', n ? { vars: { c: t.heat[n - 1] } } : {}))), h('b')); };
 function looks() {
   const now = settings().theme || 'ember', own = theme();
   const color = (label, value, change) => h('label', { class: 'swatch' }, h('input', { type: 'color', k: 'own' + label, value, onchange: e => change(e.target.value) }), h('span', {}, label));
@@ -19,7 +21,7 @@ function looks() {
   const hue = h('input', { type: 'range', min: 0, max: 359, k: 'ownhue', value: own.hue, 'aria-label': 'Background colour', onchange: e => mine({ hue: Number(e.target.value), tint: own.tint || 0.018 }) });
   const tint = h('input', { type: 'range', min: 0, max: 50, k: 'owntint', value: Math.round(own.tint * 1000), 'aria-label': 'Background strength', onchange: e => mine({ tint: Number(e.target.value) / 1000 }) });
   return [
-    h('div', { class: 'themes' }, [...Object.entries(THEMES), ...(settings().own ? [['own', { name: 'Your own', ...settings().own }]] : [])].map(([id, t]) => h('button', { 'aria-pressed': String(now === id), onclick: () => save({ theme: id }) }, h('span', { class: 'ribbon', 'aria-hidden': 'true' }, t.heat.map(c => h('i', { vars: { c } }))), t.name))),
+    h('div', { class: 'themes' }, [...Object.entries(THEMES), ...(settings().own ? [['own', { ...THEMES.ember, ...settings().own, name: 'Your own', about: '' }]] : [])].map(([id, t]) => h('button', { 'aria-pressed': String(now === id), onclick: () => save({ theme: id }) }, preview(t), h('span', { class: 'themename' }, t.name), h('span', { class: 'meta' }, t.about || 'Mixed by you')))),
     choice('Light or dark', 'mode', [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], 'auto'),
     choice('Text size', 'size', [['small', 'S'], ['normal', 'M'], ['large', 'L'], ['huge', 'XL']], 'normal'),
     choice('Spacing', 'space', [['tight', 'Tight'], ['normal', 'Normal'], ['airy', 'Airy']], 'normal'),
