@@ -33,15 +33,3 @@ test('bad changes are refused as a whole', async () => {
   await assert.rejects(push(A, [{ patch: {} }]));
   assert.equal((await rows(A)).length, before);
 });
-test('photo files are private to their owner', async () => {
-  const add = (uid, role, name) => as(role, uid, "insert into storage.objects values ('vault', $1)", [name]);
-  const list = (uid, role = 'authenticated') => as(role, uid, 'select name from storage.objects');
-  await add(A, 'authenticated', `${A}/one`);
-  assert.equal((await list(A)).length, 1);
-  assert.equal((await list(B)).length, 0);
-  assert.equal((await list('', 'anon')).length, 0);
-  await assert.rejects(add(B, 'authenticated', `${A}/two`), /row-level security/);
-  await assert.rejects(add('', 'anon', `${A}/two`), /row-level security/);
-  await as('authenticated', B, 'delete from storage.objects');
-  assert.equal((await list(A)).length, 1);
-});

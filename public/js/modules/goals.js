@@ -99,7 +99,7 @@ register({
       line: open.length ? (late.length ? `${late.map(g => g.title).join(' and ')} ${late.length === 1 ? 'needs' : 'need'} a nudge.` : `${open.length === 1 ? open[0].title : `All ${open.length} long-term goals`} ${open.length === 1 ? 'is' : 'are'} on track.`) : small.length ? `${met} of ${small.length} targets met this period.` : 'Every long-term goal is achieved.',
       facts: [
         done.length > 0 && `You finished ${done.length} ${done.length === 1 ? 'step' : 'steps'}${timed.length ? `, ${onTime} on time` : ''}.`,
-        ...open.slice(0, 4).map(g => { const s = status(g), all = s.steps.length; return `${g.title}: ${all ? `${s.done.length} of ${all} steps, ` : ''}finish ${away(g.due)}. ${s.next ? `Next: ${s.next.title}.` : ''}`; }),
+        ...open.slice(0, 4).map(g => { const s = status(g), all = s.steps.length; return `${g.title}: ${all ? `${s.done.length} of ${all} steps, ` : ''}${g.due ? `finish ${away(g.due)}` : 'no date yet'}. ${s.next ? `Next: ${s.next.title}.` : ''}`; }),
         small.length > 0 && open.length > 0 && `${met} of ${small.length} weekly or monthly targets met so far.`,
       ],
     };

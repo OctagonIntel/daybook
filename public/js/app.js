@@ -4,10 +4,10 @@ import { signIn } from './cloud.js';
 import { applyLooks } from './looks.js';
 import { settingsPage } from './settings-page.js';
 import { ratingOf, levelName, stickerOn } from './modules/rating.js';
-import { sticker } from './modules/bao.js';
+import { bao, sticker } from './modules/bao.js';
 import { plansOn, isDone } from './modules/plans.js';
 import { dueOn, finishOn } from './modules/journeys.js';
-import { lock } from './modules/photos.js';
+import { updatePal } from './pal.js';
 import './modules/meals.js';
 import './modules/goals.js';
 import './modules/food.js';
@@ -94,22 +94,25 @@ function calendarPage() {
       enabled().filter(m => m.day).sort((a, b) => !!b.open - !!a.open).map(section)));
 }
 
-function leave() { ui.leaving = false; ui.view = 'calendar'; lock(); signOut(); }
+function leave() { ui.leaving = false; ui.view = 'calendar'; signOut(); }
 
 function signInPage() {
   const email = h('input', { k: 'email', type: 'email', autocomplete: 'username', required: true });
   const password = h('input', { k: 'password', type: 'password', autocomplete: 'current-password', required: true });
-  return h('main', { class: 'signin' }, h('h1', {}, 'Sign in to Daybook'),
+  return h('main', { class: 'signin' }, bao('happy'), h('h1', {}, 'Sign in to Daybook'),
     h('form', {
       onsubmit: async e => {
         e.preventDefault();
-        ui.signError = '';
-        try { await signIn(email.value.trim(), password.value); ui.signError = ''; link.state = 'connecting'; await sync(); } catch (err) {
+        ui.signError = ''; ui.signing = true;
+        const mail = email.value.trim(), pass = password.value;
+        requestRender();
+        try { await signIn(mail, pass); ui.signError = ''; link.state = 'connecting'; await sync(); } catch (err) {
           ui.signError = err.code === 'invalid_credentials' ? 'That email and password don’t match.' : err.status ? err.message : 'Can’t reach the sign-in service. Check your connection.';
         }
+        ui.signing = false;
         requestRender();
       },
-    }, h('label', {}, 'Email', email), h('label', {}, 'Password', password), h('button', { class: 'primary' }, 'Sign in')),
+    }, h('label', {}, 'Email', email), h('label', {}, 'Password', password), h('button', { class: 'primary', disabled: !!ui.signing }, ui.signing ? 'Signing in…' : 'Sign in')),
     ui.signError && h('p', { class: 'error', role: 'alert' }, ui.signError));
 }
 const setupPage = () => h('main', { class: 'signin' }, h('h1', {}, 'Almost ready'), h('p', {}, 'Daybook needs its database address. Follow the setup steps in README.md, then add the two values to public/js/config.js.'));
@@ -122,7 +125,6 @@ const ICONS = {
   insights: 'M5 20v-7M12 20V5M19 20v-10',
   training: 'M4 9v6M7 6v12M17 6v12M20 9v6M7 12h10',
   bao: 'M12 4c1 2 8 3 8 10 0 4-4 6-8 6s-8-2-8-6c0-7 7-8 8-10zM9 13v.5M15 13v.5M10.500 16c1 1 2 1 3 0',
-  photos: 'M4 6h16v13H4zM4 16l5-5 4 4 3-3 4 4M15.500 9.500v.1',
   more: 'M5 12h.1M12 12h.1M19 12h.1',
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
 };
@@ -133,6 +135,7 @@ function icon(id) {
 
 function app() {
   applyLooks();
+  updatePal(!['setup', 'locked'].includes(link.state));
   if (link.state === 'setup') return setupPage();
   if (link.state === 'locked') return signInPage();
   const views = enabled().filter(m => m.view && (!m.needs || has(m.needs))), title = settings().title || 'Daybook';
@@ -143,7 +146,7 @@ function app() {
   const tab = (id, name, extra = '') => h('button', { class: extra, 'aria-current': here === id ? 'page' : null, onclick: () => open(id) }, icon(id), h('span', {}, name));
   const n = waiting(), rest = views.slice(3);
   const status = { online: n ? 'Saving…' : '', offline: n ? `Offline. ${n} ${n === 1 ? 'change' : 'changes'} saved here` : 'Offline', error: link.error }[link.state] ?? 'Connecting…';
-  const more = () => h('div', { class: 'page' }, h('div', { class: 'bar' }, h('h2', {}, 'More')), h('div', { class: 'moregrid' }, rest.map(m => h('button', { onclick: () => open(m.id) }, icon(m.id), h('strong', {}, moduleName(m)), h('span', { class: 'meta' }, m.about))), h('button', { onclick: () => open('settings') }, icon('settings'), h('strong', {}, 'Settings'), h('span', { class: 'meta' }, 'Themes, menu, words, targets and privacy.'))));
+  const more = () => h('div', { class: 'page' }, h('div', { class: 'bar' }, h('h2', {}, 'More')), h('div', { class: 'moregrid' }, rest.map(m => h('button', { onclick: () => open(m.id) }, icon(m.id), h('strong', {}, moduleName(m)), h('span', { class: 'meta' }, m.about))), h('button', { onclick: () => open('settings') }, icon('settings'), h('strong', {}, 'Settings'), h('span', { class: 'meta' }, 'Themes, menu, words and targets.'))));
   return h('div', { class: 'shell' },
     h('header', { class: 'top' }, h('h1', {}, title), h('nav', { 'aria-label': 'Main' }, tab('calendar', 'Calendar'), views.map((m, i) => tab(m.id, moduleName(m), i > 2 ? 'wideonly' : '')), h('button', { class: 'phoneonly', 'aria-current': here === 'more' || here === 'settings' || rest.some(m => m.id === here) ? 'page' : null, onclick: () => open('more') }, icon('more'), h('span', {}, 'More'))),
       h('div', { class: 'topend' }, h('span', { class: 'status ' + link.state, role: 'status' }, status), tab('settings', 'Settings', 'wideonly'))),

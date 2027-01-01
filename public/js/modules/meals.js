@@ -1,4 +1,5 @@
 // Meals: plan what to eat; eaten meals go to the food log, ingredients to the buy list and prep to Plans.
+import { baoSays } from './bao.js';
 import { register, all, get, set, h, ui, range, weekStart, addDays, today, fmt, can, act, toast, requestRender } from '../core.js';
 import { ratingOf } from './rating.js';
 import { tile } from './chart.js';
@@ -82,7 +83,7 @@ function dayMeals(date) {
 // ---------- metrics ----------
 function weekTiles(days) {
   const meals = days.flatMap(mealsOn), food = foodFor(meals), eaten = meals.filter(m => m.made).length;
-  if (!meals.length) return h('p', { class: 'empty' }, 'Plan a few meals and this week’s numbers show here.');
+  if (!meals.length) return baoSays('What are we eating this week? Dumplings are off the menu.');
   const perDay = days.map(d => meals.reduce((t, m, i) => t + (m.date === d ? food[i].kcal : 0), 0)).filter(Boolean);
   const unknown = meals.filter((m, i) => food[i].missing).length;
   const ahead = meals.map((m, i) => ({ m, need: food[i].need })).filter(x => !x.m.made && x.m.date >= today() && lines(x.m.ingredients).length);

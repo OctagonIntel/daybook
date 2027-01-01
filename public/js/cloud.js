@@ -51,22 +51,6 @@ async function rest(path, body) {
     return call('/rest/v1/' + path, { token: await token(t), body });
   }
 }
-// Files in the private vault bucket. Only ever given encrypted bytes.
-async function file(method, path, body) {
-  const send = async t => {
-    const bytes = body instanceof Uint8Array;
-    const headers = { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + t, ...(body && { 'Content-Type': bytes ? 'application/octet-stream' : 'application/json' }) };
-    const res = await fetch(`${base}/storage/v1/object/${path}`, { method, headers, body: bytes ? body : body && JSON.stringify(body), cache: 'no-store' });
-    if (res.ok) return method === 'GET' ? new Uint8Array(await res.arrayBuffer()) : null;
-    const why = await res.json().catch(() => ({}));
-    throw Object.assign(new Error(why.message || `Error ${res.status}`), { status: res.status, expired: res.status === 401 || /jwt|exp/i.test(why.message || '') });
-  };
-  const t = await token();
-  try { return await send(t); } catch (e) { if (!e.expired) throw e; return send(await token(t)); }
-}
-export const upload = (name, bytes) => file('POST', `vault/${user().id}/${name}`, bytes);
-export const fetchFile = name => file('GET', `authenticated/vault/${user().id}/${name}`);
-export const deleteFiles = names => file('DELETE', 'vault', { prefixes: names.map(n => `${user().id}/${n}`) });
 export const push = ops => rest('rpc/apply_ops', { ops });
 export async function pull(since) {
   const out = [];

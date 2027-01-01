@@ -39,12 +39,3 @@ begin
 end $$;
 revoke all on function public.apply_ops(jsonb) from public, anon;
 grant execute on function public.apply_ops(jsonb) to authenticated;
-
--- Private photos. The app encrypts each one on your device first, so what is stored here can't be viewed.
-insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('vault', 'vault', false, 6000000, array['application/octet-stream'])
-on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
-drop policy if exists "own vault" on storage.objects;
-create policy "own vault" on storage.objects for all to authenticated
-  using (bucket_id = 'vault' and (storage.foldername(name))[1] = (select auth.uid())::text)
-  with check (bucket_id = 'vault' and (storage.foldername(name))[1] = (select auth.uid())::text);
