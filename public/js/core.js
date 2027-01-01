@@ -96,6 +96,8 @@ export async function sync() {
     else setLink('error', e.code === 'PGRST202' || e.code === 'PGRST205' ? 'The database isn’t set up yet. Run supabase/setup.sql in Supabase.' : e.message);
   } finally { busy = false; }
 }
+// For pulling down to refresh: waits until a round that was already running is finished too.
+export async function refresh() { await sync(); while (busy) await new Promise(r => setTimeout(r, 100)); }
 export async function signOut() {
   await cloud.signOut();
   local = blank();
@@ -168,7 +170,10 @@ function render() {
   for (const el of root.querySelectorAll('input[data-k],textarea[data-k],select[data-k]')) if (el.type !== 'checkbox' && el.value !== el._initial) drafts.set(el.dataset.k, el.value);
   const a = document.activeElement;
   const focus = a && root.contains(a) ? { key: keyOf(a), s: a.selectionStart, e: a.selectionEnd } : null;
-  root.replaceChildren(renderApp());
+  let screen;
+  order = null; drawing = true;
+  try { screen = renderApp(); } finally { drawing = false; }
+  root.replaceChildren(screen);
   for (const el of root.querySelectorAll('[data-k]')) if (drafts.has(el.dataset.k)) el.value = drafts.get(el.dataset.k);
   if (focus) {
     const el = [...root.querySelectorAll('button,input,textarea,select,a')].find(x => keyOf(x) === focus.key);
@@ -206,7 +211,10 @@ const modules = [];
 export const register = m => modules.push(m);
 export const allModules = () => modules;
 const place = m => { const i = (settings().order || ['goals', 'shopping', 'insights', 'meals', 'study', 'training', 'bao']).indexOf(m.id); return i < 0 ? 99 : i; };
-export const enabled = () => modules.filter(m => !(settings().off || {})[m.id]).sort((a, b) => place(a) - place(b));
+// Asked for many times while drawing a screen, and it can't change halfway, so it is worked out once per screen.
+let drawing = false, order = null;
+export const enabled = () => (drawing ? (order ||= sorted()) : sorted());
+const sorted = () => modules.filter(m => !(settings().off || {})[m.id]).sort((a, b) => place(a) - place(b));
 export const moduleName = m => (m.label ? m.label() : m.name);
 export const signals = () => enabled().flatMap(m => m.signals || []);
 export const measures = () => enabled().flatMap(m => m.measures || []);

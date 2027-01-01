@@ -579,9 +579,54 @@ a.button { display: inline-flex; align-items: center; min-height: 44px; padding:
 /* One line to tell Bao something, and the day you picked straight under the calendar. */
 .tell { margin-bottom: 14px; } .tell form { display: flex; gap: 8px; max-width: 560px; } .tell input { border-radius: 22px; padding: 7px 16px; background: var(--sheet); } .tell form button { flex: none; width: 44px; border-radius: 22px; padding: 0; }
 .told { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; max-width: 560px; margin-top: 8px; padding: 10px 8px 12px 16px; border-radius: 4px 18px 18px 18px; background: var(--press); } .told p { flex: 1; min-width: 0; padding-top: 6px; white-space: pre-line; overflow-wrap: anywhere; text-wrap: pretty; } .told .chips { flex-basis: 100%; margin: 0; }
-.calendar { grid-template-rows: auto 1fr; } .calendar > .day { grid-row: 1 / span 2; grid-column: 2; } .calendar > .coming { grid-column: 1; margin-top: 0; }
+.calendar { grid-template-rows: auto 1fr; } .calendar > .day { grid-row: 1 / span 2; grid-column: 2; } .calendar > .beneath { grid-column: 1; }
+.calendar > .beneath .coming { margin-top: 0; }
 .month, .year { touch-action: pan-y; }
 @media (max-width: 860px) {
-  .calendar > .day, .calendar > .coming { grid-row: auto; grid-column: 1; }
+  .calendar > .day, .calendar > .beneath { grid-row: auto; grid-column: 1; }
   .calendar .bar { gap: 6px 2px; } .stepmonth { gap: 0; } .stepmonth h2 { font-size: clamp(.9375rem, 4.5vw, 1.1875rem); white-space: nowrap; } .calendar .bar .switch button { padding: 0 9px; }
 }
+
+/* Pulling the page down to refresh. */
+html { overscroll-behavior-y: contain; }
+#pull { position: fixed; z-index: 2; inset: 0 0 auto 0; height: var(--pull, 0); padding: max(6px, env(safe-area-inset-top)) 20px 0; display: flex; align-items: center; justify-content: center; gap: 12px; overflow: hidden; }
+#pull .bao { width: 54px; flex: none; margin-top: -8px; } #pull p { text-wrap: balance; } #pull p:first-child { font-weight: 600; line-height: 1.3; } #pull.going .bao { animation: boogie .5s ease-in-out infinite alternate; }
+.pulling main, .pulling .top > h1, .pulling .topend { translate: 0 var(--pull); } .settling main, .settling .top > h1, .settling .topend { transition: translate .25s ease-out; } .settling #pull { transition: height .25s ease-out; }
+
+/* A day from a while ago. */
+.beneath { display: grid; gap: calc(22px * var(--gap)); align-content: start; }
+.memory { background: var(--sheet); border-radius: var(--card); padding: 14px 16px 10px; box-shadow: var(--lift); } .memory .bar { margin-bottom: 8px; flex-wrap: nowrap; } .memory h3 { margin: 0; } .memory > button { margin-left: -8px; }
+.memorybody { display: flex; flex-wrap: wrap; gap: 14px 18px; align-items: center; } .memorytext { flex: 1 1 180px; display: grid; gap: 6px; justify-items: start; } .tagged { padding: 2px 10px; border-radius: 12px; color: var(--on); font-size: .8125rem; font-weight: 600; }
+blockquote { margin: 0; font-style: italic; font-size: 1.0625rem; white-space: pre-line; overflow-wrap: anywhere; }
+.polaroid { margin: 0; padding: 7px 7px 5px; background: #fffdf8; color: #4a423c; border-radius: 3px; box-shadow: 0 2px 8px rgb(0 0 0 / .18); rotate: var(--tilt); width: 112px; text-align: center; } .polaroid .sticker { display: block; width: 100%; height: auto; aspect-ratio: 1; background: #f3ecdf; } .polaroid figcaption { font-size: .75rem; padding-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The year as a story. */
+.playyear { display: flex; align-items: center; gap: 12px; padding: 6px 18px 6px 10px; margin: 12px 0 4px; border-radius: var(--card); text-align: left; } .playyear .bao { width: 52px; } .playyear > span { display: grid; }
+.story { border: 0; padding: 0; width: min(440px, 100vw); height: min(780px, 100dvh); max-width: none; max-height: none; border-radius: 24px; background: var(--tone); color: var(--ontone); overflow: hidden; } .story[open] { display: grid; grid-template-rows: auto 1fr auto; } .story::backdrop { background: rgb(0 0 0 / .6); }
+.storybar { display: flex; gap: 4px; padding: max(14px, env(safe-area-inset-top)) 56px 0 18px; align-items: center; height: 46px; } .storybar i { flex: 1; height: 4px; border-radius: 2px; background: currentColor; opacity: .25; } .storybar i.seen { opacity: .9; }
+.story .storyclose { position: absolute; right: 8px; top: max(6px, env(safe-area-inset-top)); color: inherit; font-size: 1.5rem; width: 44px; }
+.storypage { display: grid; align-content: center; justify-items: center; gap: 18px; padding: 12px 26px; text-align: center; cursor: pointer; overflow-y: auto; } .storypage .bao { width: 168px; color: inherit; } .storypage h2 { font-size: 1.875rem; line-height: 1.15; } .storypage p { font-size: 1.0625rem; max-width: 32ch; text-wrap: balance; } .storypage blockquote { font-size: 1.25rem; line-height: 1.45; }
+.storypage > * { animation: rise .45s ease-out backwards; } .storypage > :nth-child(2) { animation-delay: .08s; } .storypage > :nth-child(n+3) { animation-delay: .18s; } @keyframes rise { from { opacity: 0; translate: 0 14px; } }
+.bignum { display: grid; } .bignum strong { font-size: 3.75rem; line-height: 1.05; font-weight: 700; letter-spacing: -.03em; } .bignums { display: flex; flex-wrap: wrap; gap: 14px 34px; justify-content: center; }
+.storynav { display: flex; justify-content: space-between; padding: 10px 18px max(18px, env(safe-area-inset-bottom)); } .story .storynav button, .storypage > button { background: color-mix(in srgb, currentColor 14%, transparent); border-color: transparent; color: inherit; min-width: 88px; } .story :focus-visible { outline-color: currentColor; }
+.yeargrid { display: grid; gap: 3px; width: 100%; max-width: 370px; } .yeargrid div { display: grid; grid-template-columns: 16px repeat(31, 1fr); gap: 2px; align-items: center; } .yeargrid span { font-size: .6875rem; opacity: .7; } .yeargrid i { aspect-ratio: .62; border-radius: 2px; background: var(--c, var(--press)); }
+.gallery { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+
+/* Bao's room. */
+.room { display: block; width: 100%; max-width: 620px; margin: 0 auto; border-radius: var(--card); user-select: none; -webkit-user-select: none; } .roompage { display: grid; } .roompage > p { text-align: center; } .roompage > .block { margin-top: 20px; } .roomline { font-weight: 500; margin-top: 12px; text-wrap: balance; }
+.roomwall { fill: color-mix(in srgb, var(--h4) 34%, var(--sheet)); } .roomfloor { fill: color-mix(in srgb, var(--h3) 46%, var(--sheet)); } .roomedge { fill: color-mix(in srgb, var(--h3) 22%, var(--sheet)); } .roomdark { fill: #2a2140; opacity: .26; pointer-events: none; } .glow { fill: #f6dca0; opacity: .13; pointer-events: none; }
+.thing { cursor: grab; touch-action: none; outline: none; } .thing.held { cursor: grabbing; filter: drop-shadow(0 5px 4px rgb(0 0 0 / .25)); } .thing:focus-visible { filter: drop-shadow(0 0 2px var(--ink)) drop-shadow(0 0 2px var(--ink)); }
+.nextthing { display: grid; gap: 6px; padding: 10px 0; } .nextthing > span { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; }
+@media (prefers-reduced-motion: no-preference) { .twinkle { animation: twinkle 2.4s ease-in-out infinite; } @keyframes twinkle { 50% { opacity: .35; } } .swim { animation: swim 5s ease-in-out infinite; } @keyframes swim { 0%, 100% { translate: 5px 0; } 50% { translate: -5px 2px; } } }
+@media (prefers-reduced-motion: reduce) { .storypage > * { animation: none; } }
+.cook .ready { color: var(--met); font-weight: 600; } .cook li { flex-wrap: wrap; } .cook .itemtext { flex: 1 1 150px; cursor: auto; }
+
+/* Turning the month with a finger. */
+.sheets { position: relative; } .sheets.sliding { will-change: transform; } .sheets .beside { position: absolute; top: 0; width: 100%; }
+.board:has(.sliding) { overflow-x: clip; }
+.cookdo { display: flex; gap: 4px; margin-left: auto; }
+
+/* One picture: unrated days sink into the page, and days from the next month are a faint version of their colour. */
+.cell.heat0 { background: var(--blank); } .cell.heat0:not(.now) .num { font-weight: 500; }
+.cell.out:not(.heat0), .cell.out:not(.heat0):hover { background: color-mix(in srgb, var(--h) 26%, var(--blank)); box-shadow: none; }
+.cell.out:hover { box-shadow: inset 0 0 0 2px var(--soft); }
