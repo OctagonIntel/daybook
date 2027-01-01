@@ -2,6 +2,7 @@
 import { register, all, on, get, getAny, put, set, newId, remove, settle, settings, h, ui, today, addDays, range, daysBetween, fmt, act, toast, requestRender } from '../core.js';
 import { norm, foodKey, parse, portions } from './food-text.js';
 import { columns, tile } from './chart.js';
+import { baoSays } from './bao.js';
 import { search, barcode } from './food-library.js';
 
 const foodId = name => 'food:' + foodKey(name);
@@ -103,7 +104,7 @@ function buyList() {
       return h('li', { class: g.got ? 'done' : '' },
         h('label', { class: 'itemtext' }, box, h('span', {}, h('span', { class: 'title' }, g.text + (g.items.length > 1 ? ` ×${g.items.length}` : '')), h('span', { class: 'meta' }, g.from))),
         h('button', { class: 'quiet', 'aria-label': `Remove ${g.text}`, onclick: () => remove(g.items.map(i => i.id), `${g.text} removed`) }, '×'));
-    })) : h('p', { class: 'empty' }, 'Nothing to buy. Ticking an item here adds it to what you have at home.'));
+    })) : baoSays('Nothing to buy! Tick things off here and they move to your kitchen.'));
 }
 
 // ---------- eaten ----------
@@ -149,7 +150,7 @@ function foodForm(date) {
       put(...ops);
     },
   }, h('div', { class: 'grow finder' }, h('label', {}, date ? 'What did you eat?' : 'Add to your kitchen', name), list), h('label', {}, 'How much', amount), h('label', {}, 'kcal per portion', each), h('button', { class: 'primary' }, date ? 'Log' : 'Add'), h('div', { class: 'full' }, unit),
-  h('details', { class: 'full', open: ui.open.barcode, ontoggle: e => { ui.open.barcode = e.target.open; } }, h('summary', {}, 'From a barcode'), h('div', { class: 'row steps-add' }, scan, h('button', { type: 'button', onclick: async () => { says.textContent = 'Looking…'; try { const f = await barcode(scan.value); scan.value = ''; settle(scan); choose(f); says.textContent = `Found ${f.name}. Check the kcal against the packet.`; } catch (err) { says.textContent = err.message; } } }, 'Look up')), says));
+  h('details', { class: 'full', open: ui.open.barcode, ontoggle: e => { ui.open.barcode = e.target.open; } }, h('summary', {}, 'From a barcode'), h('div', { class: 'row steps-add' }, scan, h('button', { type: 'button', onclick: async () => { says.textContent = 'Looking…'; document.dispatchEvent(new CustomEvent('bao', { detail: { text: 'Sniffing the barcode…' } })); try { const f = await barcode(scan.value); scan.value = ''; settle(scan); choose(f); says.textContent = `Found ${f.name}. Check the kcal against the packet.`; } catch (err) { says.textContent = err.message; } finally { document.dispatchEvent(new CustomEvent('bao', { detail: {} })); } } }, 'Look up')), says));
 }
 function eatenList(date) {
   const planned = (act('meals.on', date) || []).filter(m => !m.made);
@@ -238,7 +239,7 @@ function homeSection() {
       tile(String(home.filter(x => x.level > 0).length), 'foods in'), tile(String(home.filter(x => x.low).length), 'low or out'),
       total > 0 && tile(kc(total), 'kcal at home', aim > 0 && `about ${show(Math.round((total / aim) * 10) / 10)} days at your target`)),
     foodForm(null),
-    home.length ? h('ul', { class: 'list' }, home.map(foodRow)) : h('p', { class: 'empty' }, 'Add what’s in your kitchen. Logging a food, or ticking a meal that uses it, takes it off here.'),
+    home.length ? h('ul', { class: 'list' }, home.map(foodRow)) : baoSays('What’s in your kitchen? Tell me, and I’ll count down as you eat it.'),
     rest.length > 0 && h('details', { open: ui.open.savedfoods, ontoggle: e => { ui.open.savedfoods = e.target.open; } }, h('summary', {}, `Other saved foods (${rest.length})`), h('ul', { class: 'list' }, rest.map(food => foodRow({ food })))));
 }
 

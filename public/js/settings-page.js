@@ -3,8 +3,7 @@ import { h, ui, settings, set, allModules, enabled, moduleName, waiting, exportD
 import { THEMES, theme } from './looks.js';
 import { user } from './cloud.js';
 import { LEVELS } from './modules/rating.js';
-import { passphraseForm } from './modules/photos.js';
-import { bao } from './modules/bao.js';
+import { bao, baoName } from './modules/bao.js';
 
 const save = patch => set('settings', { type: 'settings', ...patch });
 const choice = (label, name, options, fallback, about) => { const now = settings()[name] || fallback; return h('div', { class: 'setting' }, h('div', {}, h('span', {}, label), about && h('span', { class: 'meta' }, about)), h('div', { class: 'switch', role: 'group', 'aria-label': label }, options.map(([v, l]) => h('button', { 'aria-pressed': String(now === v), onclick: () => save({ [name]: v }) }, l)))); };
@@ -56,10 +55,9 @@ export function settingsPage(leave) {
       toggle('Dots for busy days', !s.nodots, v => save({ nodots: !v })), toggle('Drawings on days', !s.nostickers, v => save({ nostickers: !v })),
       choice('Coming up shows', 'ahead', [['7', '7 days'], ['14', '14 days'], ['30', '30 days']], '14')]),
     group('targets', 'Daily targets', 'Food and training', () => [field('kcal a day', 'kcal', { type: 'number', min: 0, max: 20000, step: 50, placeholder: 'None' }, '', true), field('Protein a day, in grams', 'protein', { type: 'number', min: 0, max: 1000, placeholder: 'None' }, '', true), field('Training points a day', 'trainAim', { type: 'number', min: 1, max: 500, placeholder: '10' }, '30 solid minutes is 9 points', true)]),
-    group('rewards', 'Rewards', 'Celebrations and outfits', () => [h('div', { class: 'small-bao' }, bao('happy')), toggle('Celebrate when I finish something', !s.quiet, v => save({ quiet: !v }), 'Off shows a small message instead.')]),
-    group('privacy', 'Photos and privacy', 'Locking and passphrase', () => [choice('Lock photos after', 'photoLock', [['1', '1 min'], ['5', '5 min'], ['15', '15 min']], '5', 'They also lock whenever you leave the app.'), h('h4', {}, 'Change photo passphrase'), passphraseForm()]),
+    group('rewards', `${baoName()} and rewards`, 'Company and celebrations', () => [h('div', { class: 'small-bao' }, bao('happy')), choice(`${baoName()} around the app`, 'pal', [['on', 'Lively'], ['still', 'Quiet'], ['off', 'Away']], 'on', 'Quiet keeps still and only talks when tapped.'), toggle('Celebrate when I finish something', !s.quiet, v => save({ quiet: !v }), 'Off shows a small message instead.')]),
     group('data', 'Data and account', user()?.email || '', () => [
-      h('p', { class: 'meta' }, 'Everything is stored in your own Supabase database, with a copy on this device so it works offline. The download leaves out the photos themselves.'), h('div', { class: 'row' }, h('button', { onclick: download }, 'Download a copy')),
+      h('p', { class: 'meta' }, 'Everything is stored in your own Supabase database, with a copy on this device so it works offline.'), h('div', { class: 'row' }, h('button', { onclick: download }, 'Download a copy')),
       h('p', {}, 'To use another device, open ', h('strong', { class: 'address' }, location.origin + location.pathname), ' there and sign in.'),
       h('div', { class: 'row' }, ui.leaving ? [h('p', { class: 'error' }, `${waiting()} unsynced ${waiting() === 1 ? 'change' : 'changes'} on this device will be lost.`), h('button', { class: 'danger', onclick: leave }, 'Sign out anyway'), h('button', { onclick: () => { ui.leaving = false; requestRender(); } }, 'Stay signed in')] : h('button', { onclick: () => { if (waiting()) { ui.leaving = true; requestRender(); } else leave(); } }, 'Sign out'))]));
 }
