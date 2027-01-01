@@ -40,7 +40,16 @@ const outfit = () => {
 };
 
 // mood: happy, party, wait or nap
-export function bao(mood = 'happy', extra, label) {
+// hold: something to carry, by page.
+const HOLD = {
+  goals: [P('M80 66h20v17H80z', '#a9683b'), L('M86 66v-4h8v4', '#6e4122', 2), P('M80 73h20v2H80z', '#6e4122')],
+  insights: [['circle', { cx: 88, cy: 58, r: 9, fill: '#fff', 'fill-opacity': 0.35, stroke: '#8a5a34', 'stroke-width': 3 }], L('M82 66l-7 9', '#8a5a34', 4)],
+  training: [L('M80 70h20', '#6b6461', 3), P('M78 62h5v16h-5zM97 62h5v16h-5z', '#4a4543')],
+  shopping: [P('M76 66h24c0 9-5 14-12 14s-12-5-12-14z', '#c9486b'), L('M84 62c-2-3 2-5 0-8M92 62c-2-3 2-5 0-8', '#b8aea7', 1.8)],
+  meals: [L('M86 48v32', '#b8aea7', 3), ['ellipse', { cx: 86, cy: 46, rx: 5, ry: 7, fill: '#b8aea7' }]],
+  calendar: [P('M80 78l14-22 6 4-14 22-7 3z', '#f2b134'), P('M79 85l1-7 6 4z', '#f6e3c4')],
+};
+export function bao(mood = 'happy', extra, label, hold) {
   const eyes = { nap: [L('M35 54c2 3 6 3 8 0M57 54c2 3 6 3 8 0')], party: [L('M35 54c2-4 6-4 8 0M57 54c2-4 6-4 8 0')] }[mood] || [['circle', { cx: 39, cy: 53, r: 3.2, fill: '#2a2320' }], ['circle', { cx: 61, cy: 53, r: 3.2, fill: '#2a2320' }]];
   const mouth = { nap: L('M47 63h6'), party: P('M43 60c2 8 12 8 14 0z', '#8f2440'), wait: L('M46 64c2-2 6-2 8 0') }[mood] || L('M44 61c3 4 9 4 12 0');
   const worn = [...outfit(), ...(extra ? [extra] : [])];
@@ -48,11 +57,16 @@ export function bao(mood = 'happy', extra, label) {
   const at = k => worn.filter(w => (w.where || 'head') === k).slice(-1).flatMap(draw);
   return svg('svg', { viewBox: '0 -14 100 114', class: 'bao ' + mood, role: 'img', 'aria-label': label || baoName() },
     svg('ellipse', { cx: 50, cy: 95, rx: 30, ry: 4, fill: '#000', opacity: 0.16 }),
+    svg('g', { class: 'legs' }, ...nodes([L('M38 88v7', '#d9c3a5', 5), L('M62 88v7', '#d9c3a5', 5)])),
     svg('g', { class: 'body' },
-      ...nodes([L('M38 90v5M62 90v5', '#d9c3a5', 5), P('M50 27c4 0 6 4 10 5 18 5 28 20 28 36 0 17-17 24-38 24s-38-7-38-24c0-16 10-31 28-36 4-1 6-5 10-5z', '#fbf1de'), L('M50 29c-1 5-4 9-9 12M50 29c0 6 0 9 0 13M50 29c1 5 4 9 9 12', '#dfc9a8', 2), ['circle', { cx: 30, cy: 62, r: 5, fill: '#f3a8a0', opacity: 0.7 }], ['circle', { cx: 70, cy: 62, r: 5, fill: '#f3a8a0', opacity: 0.7 }], ...eyes, mouth]),
+      ...nodes([P('M50 27c4 0 6 4 10 5 18 5 28 20 28 36 0 17-17 24-38 24s-38-7-38-24c0-16 10-31 28-36 4-1 6-5 10-5z', '#fbf1de'), L('M50 29c-1 5-4 9-9 12M50 29c0 6 0 9 0 13M50 29c1 5 4 9 9 12', '#dfc9a8', 2), ['circle', { cx: 30, cy: 62, r: 5, fill: '#f3a8a0', opacity: 0.7 }], ['circle', { cx: 70, cy: 62, r: 5, fill: '#f3a8a0', opacity: 0.7 }]]), svg('g', { class: 'eyes' }, ...nodes(eyes)), svg('g', { class: 'mouth' }, ...nodes([mouth])),
+      HOLD[hold] && svg('g', { class: 'hold' }, ...nodes([...HOLD[hold], ['circle', { cx: 79, cy: 73, r: 4.5, fill: '#f3e2c4' }]])),
       ...at('body'), ...at('face'), ...at('head')),
     mood === 'nap' && svg('text', { x: 78, y: 26, 'font-size': 14, fill: 'currentColor' }, 'z z'));
 }
+
+// Bao saying something inside a page: an empty list, a question, a wait.
+export const baoSays = (text, mood = 'happy') => (act('bao.on') ? h('div', { class: 'baosays' }, bao(mood), h('p', { class: 'bubble' }, text)) : h('p', { class: 'lead' }, text));
 
 // ---------- celebrating ----------
 export function celebrate(title, text, treasure) {
