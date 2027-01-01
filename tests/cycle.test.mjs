@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { model, phaseOn, periods, ovulation, usual, patterns, worthAsking } from '../public/js/cycle-math.js';
+import { model, phaseOn, periods, ovulation, usual, patterns, worthAsking, trackRecord } from '../public/js/cycle-math.js';
 import { addDays, daysBetween } from '../public/js/dates.js';
 import { schedule } from '../public/js/remind-plan.js';
 
@@ -49,4 +49,8 @@ test('reminders never mention periods by themselves', () => {
   const what = { plansOn: () => [], steps: [], rated: () => 1, studied: () => 1, trained: () => 1, checked: () => 1, done: () => 1, name: 'Bao', cycle: { period: ['2027-01-05'], fertile: ['2027-01-09'] } }, go = (saved, w = what) => schedule({ today: '2027-01-01', now: new Date(2027, 0, 1).getTime(), saved, what: w });
   assert.deepEqual(go({}), []); const l = go({ cycle: { on: true }, fertile: { on: true } }); assert.deepEqual(l.map(x => x.id), ['cycle:2027-01-04', 'fertile:2027-01-09']); assert.ok(!/period|fertile|cycle/i.test(l.map(x => x.title + x.body).join()));
   assert.deepEqual(go({ cycle: { on: true } }, { ...what, cycle: undefined }), []);
+});
+test('it reports honestly how close it would have been', () => {
+  const at = l => { const { days, last } = run('2026-01-01', l); return trackRecord(model(days, {}, addDays(last, 3)), {}); };
+  assert.deepEqual(at([28]), { n: 0, off: null }); const steady = at([28, 28, 28, 28, 28, 28]), wild = at([24, 36, 26, 38, 25, 35]); assert.ok(steady.off < 1); assert.ok(wild.off > 4); assert.equal(wild.n, 5);
 });

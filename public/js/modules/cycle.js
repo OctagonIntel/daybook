@@ -1,6 +1,6 @@
 // Cycle: periods, phases, symptoms and forecasts. Off until someone switches it on in Settings.
-import { register, all, getAny, on, set, put, h, svg, ui, today, addDays, fmt, daysBetween, range, get, toast, settle, requestRender } from '../core.js';
-import { model, phaseOn, patterns, worthAsking } from '../cycle-math.js';
+import { register, all, getAny, on, set, put, h, svg, ui, today, addDays, fmt, daysBetween, range, get, weekStart, monthStart, monthEnd, addMonths, toast, settle, requestRender } from '../core.js';
+import { model, phaseOn, patterns, worthAsking, trackRecord } from '../cycle-math.js';
 import { wipe } from '../safekeeping.js';
 import { columns } from './chart.js';
 
@@ -29,7 +29,7 @@ const log = (date, patch) => set('cycle:' + date, { type: 'cycle', date, ...patc
 // ---------- logging a day ----------
 const chips = (label, options, isOn, pick) => h('div', { class: 'logpart' }, h('h4', {}, label), h('div', { class: 'chips', role: 'group', 'aria-label': label }, options.map(([v, l]) => h('button', { type: 'button', 'aria-pressed': String(isOn(v)), onclick: () => pick(v) }, l))));
 function form(date) {
-  if (date > today()) { const x = at(date); return h('p', { class: 'meta' }, x?.phase ? `Expected: ${phaseName(x.phase).toLowerCase()}, day ${x.day}. You can log this day once it’s here.` : 'You can log this day once it’s here.'); }
+  if (date > today()) { return h('p', { class: 'meta' }, 'You can log this day once it’s here.'); }
   const d = entry(date), one = (k, v) => log(date, { [k]: d[k] === v ? '' : v }), many = k => v => log(date, { [k]: (d[k] || []).includes(v) ? d[k].filter(x => x !== v) : [...(d[k] || []), v] });
   const list = (k, base) => [...new Set([...words(k + 's', base), ...(d[k] || [])])].map(x => [x, x]), f = prefs().f;
   const temp = h('input', { k: 'temp' + date, type: 'number', inputmode: 'decimal', step: 0.01, min: f ? 93 : 34, max: f ? 103 : 39.5, placeholder: f ? '97.70' : '36.50', value: d.temp || '', onchange: () => { if (temp.reportValidity()) { settle(temp); log(date, { temp: temp.value }); } } });
@@ -52,7 +52,31 @@ function ring(m) {
   return h('div', { class: 'ring' }, svg('svg', { viewBox: '0 0 200 200', 'aria-hidden': 'true' }, ...parts.map(s => svg('circle', { class: 'ph-' + s.p, cx: 100, cy: 100, r: R, fill: 'none', 'stroke-width': 14, 'stroke-dasharray': `${Math.max(1, (s.n / len) * C - 3)} ${C}`, 'stroke-dashoffset': -(s.i / len) * C, transform: 'rotate(-90 100 100)' })), svg('circle', { class: 'dot', cx: 100 + R * Math.cos(turn), cy: 100 + R * Math.sin(turn), r: 11 })),
     h('div', {}, h('strong', {}, `Day ${n.day}`), h('span', {}, x?.phase ? phaseName(x.phase) : '')));
 }
-const sureness = m => { const n = m.usual.n; return m.now.seen ? `Based on ovulation around ${short(m.now.seen.date)}, from your ${{ temp: 'temperatures', test: 'test', fluid: 'discharge' }[m.now.seen.how]}.` : n ? `Based on ${days(n, 'cycle')}${n < 4 ? '. It gets closer as you log more.' : '.'}` : 'A first guess from typical cycles. It gets closer as you log more.'; };
+// A month of its own: logged days are filled, expected ones outlined. Tapping picks a day, or paints period days while that's switched on.
+function month(date) {
+  const first = ui.cyclemonth || monthStart(date), from = weekStart(first), grid = range(from, addDays(weekStart(monthEnd(first)), 6)), go = n => { ui.cyclemonth = addMonths(first, n); requestRender(); }, paint = !!ui.cyclepaint;
+  const tap = d => { if (!paint) { ui.cycleday = d; return requestRender(); } if (d > today()) return toast('You can mark days once they’re here.'); const on = entry(d).flow >= 2; log(d, on ? { flow: '', start: '' } : { flow: 3 }); };
+  return h('section', { class: 'block cyclecal' + (paint ? ' painting' : '') },
+    h('div', { class: 'stepmonth' }, h('button', { class: 'quiet', 'aria-label': 'Previous month', onclick: () => go(-1) }, '‹'), h('h3', {}, fmt(first, { month: 'long', year: 'numeric' })), h('button', { class: 'quiet', 'aria-label': 'Next month', onclick: () => go(1) }, '›'),
+      first !== monthStart(today()) && h('button', { class: 'quiet', onclick: () => { ui.cyclemonth = ''; ui.cycleday = ''; requestRender(); } }, 'Today')),
+    h('div', { class: 'cyclegrid names', 'aria-hidden': 'true' }, grid.slice(0, 7).map(d => h('span', {}, fmt(d, { weekday: 'narrow' })))),
+    h('div', { class: 'cyclegrid' }, grid.map(d => {
+      if (d.slice(0, 7) !== first.slice(0, 7)) return h('span');
+      const e = entry(d), x = at(d), bled = e.flow >= 2, ov = fertility() && now().ahead.some(a => a.ov === d) && mode() !== 'paused', kind = bled ? 'bled' : x?.phase === 'period' && x.guess ? 'due' : x?.fertile ? 'fertile' : '';
+      const extra = e.flow === 1 || (e.feel || []).length || (e.mood || []).length || e.note || e.temp || e.test || e.fluid || e.sex, say = [bled ? 'period' : kind === 'due' ? 'period expected' : ov ? 'ovulation expected' : kind === 'fertile' ? 'fertile day' : '', extra && 'something logged'].filter(Boolean).join(', ');
+      return h('button', { class: [kind, ov && 'ov', d === today() && 'now'].filter(Boolean).join(' '), k: 'cd' + d, 'aria-pressed': String(paint ? bled : d === date), 'aria-label': fmt(d, { weekday: 'long', day: 'numeric', month: 'long' }) + (say ? `, ${say}` : ''), onclick: () => tap(d) }, h('span', {}, String(Number(d.slice(8)))), extra && h('i'));
+    })),
+    h('div', { class: 'cyclekey' }, h('span', { class: 'bled' }, phaseName('period')), mode() !== 'paused' && h('span', { class: 'due' }, 'Expected'), fertility() && mode() !== 'paused' && [h('span', { class: 'fertile' }, 'Fertile'), h('span', { class: 'ov' }, phaseName('ovulation'))]),
+    h('div', { class: 'row' }, h('button', { class: paint ? 'primary' : '', 'aria-pressed': String(paint), onclick: () => { ui.cyclepaint = !paint; requestRender(); } }, paint ? 'Done' : 'Mark period days'), paint && h('span', { class: 'meta' }, 'Tap each day you bled. Tap again to undo. Go back a few months if you remember them.')));
+}
+// Says openly how much it has to go on, and how close it would have been so far.
+function learning(m) {
+  const n = Math.min(6, m.usual.n), r = trackRecord(m, prefs()), wide = m.usual.spread > 4.5;
+  return h('section', { class: 'learning' }, h('div', { class: 'steps', role: 'img', 'aria-label': `${n} of 6 cycles learned` }, [0, 1, 2, 3, 4, 5].map(i => h('i', { class: i < n ? 'on' : '' }))),
+    h('p', {}, h('strong', {}, n === 0 ? 'Just getting to know you. ' : n < 6 ? `Learning your rhythm: ${n} of 6 cycles. ` : 'It knows your rhythm. '), n < 6 ? 'The more periods you log, the closer the forecasts get.' : 'It keeps adjusting with every period you log.'),
+    (r.n >= 2 || wide) && h('p', { class: 'meta' }, [r.n >= 2 && `For your last ${r.n} periods it would have been ${r.off < 0.5 ? 'right to the day' : `off by about ${days(Math.round(r.off))}`}.`, wide && 'Your cycles vary quite a bit, so expect a wider range.'].filter(Boolean).join(' ')));
+}
+const sureness = m => { const n = m.usual.n; return m.now.seen ? `Based on ovulation around ${short(m.now.seen.date)}, from your ${{ temp: 'temperatures', test: 'test', fluid: 'discharge' }[m.now.seen.how]}.` : n ? `Based on your last ${n === 1 ? 'cycle' : `${n} cycles`}.` : 'A first guess from typical cycles.'; };
 function status(m) {
   const n = m.now, a = m.ahead[0], x = at(today());
   if (mode() === 'paused') return h('p', {}, 'Forecasts are paused. You can still log anything you like.');
@@ -107,13 +131,15 @@ function customise() {
     ui.erasing ? h('div', { class: 'row' }, h('p', {}, 'Erase every cycle entry for good? This can’t be undone.'), h('button', { class: 'danger', onclick: eraseAll }, 'Erase for good'), h('button', { onclick: () => { ui.erasing = false; requestRender(); } }, 'Keep them')) : h('div', { class: 'row' }, h('button', { class: 'quiet', onclick: () => { ui.erasing = true; requestRender(); } }, 'Erase all cycle entries'))));
 }
 function view() {
-  const m = now(), list = all('cycle'), date = ui.cycleday && ui.cycleday <= today() ? ui.cycleday : today(), step = n => { ui.cycleday = addDays(date, n); requestRender(); }, bar = h('div', { class: 'bar' }, h('h2', {}, title()));
-  if (!m.periods.length) return h('div', { class: 'page cycle' }, bar, h('section', {}, h('h3', {}, 'When did your last period start?'), h('p', { class: 'meta' }, 'That’s enough for a first forecast. Add a few earlier ones if you remember them, and it gets closer.'), addPast(true)), h('section', { class: 'block' }, h('h3', {}, 'Today'), form(today())), customise());
+  const m = now(), list = all('cycle'), date = ui.cycleday || today(), bar = h('div', { class: 'bar' }, h('h2', {}, title()));
+  if (!m.periods.length) return h('div', { class: 'page cycle' }, bar, h('section', {}, h('h3', {}, 'When did your last period start?'), h('p', { class: 'meta' }, 'That’s enough for a first forecast. Add a few earlier ones if you remember them, and it gets closer.'), addPast(true)), month(date), h('section', { class: 'block' }, h('h3', {}, date === today() ? 'Today' : fmt(date, { weekday: 'long', day: 'numeric', month: 'long' })), form(date)), customise());
   const x = at(today()), likely = patterns(m, list), ask = mode() === 'paused' ? [] : worthAsking(m), bleeding = x?.phase === 'period' && !x.guess;
   return h('div', { class: 'page cycle' }, bar,
     h('section', { class: 'cyclenow' }, ring(m), h('div', {}, status(m), !bleeding && m.now.day > 10 && h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => begin(today()) }, 'Period started today')))),
+    month(date),
+    !ui.cyclepaint && h('section', { class: 'block' }, h('h3', {}, date === today() ? 'Today' : fmt(date, { weekday: 'long', day: 'numeric', month: 'long' })), at(date)?.phase && h('p', { class: 'meta' }, `${date > today() ? 'Expected: ' : ''}${phaseName(at(date).phase)}, day ${at(date).day}`), form(date)),
     x?.phase && h('p', { class: 'phasetip' }, h('strong', {}, `${phaseName(x.phase)}. `), PHASES[x.phase][1]),
-    h('section', { class: 'block' }, h('div', { class: 'stepday' }, h('button', { class: 'quiet', 'aria-label': 'Day before', onclick: () => step(-1) }, '‹'), h('h3', {}, date === today() ? 'Today' : fmt(date, { weekday: 'long', day: 'numeric', month: 'short' })), h('button', { class: 'quiet', 'aria-label': 'Day after', disabled: date === today(), onclick: () => step(1) }, '›')), form(date)),
+    mode() !== 'paused' && learning(m),
     mode() !== 'paused' && m.ahead.length > 0 && h('section', { class: 'block' }, h('h3', {}, 'Coming up'), h('ul', { class: 'list ahead' }, m.ahead.slice(0, 4).map((a, i) => h('li', {}, h('span', { class: 'itemtext' }, h('span', {}, h('span', { class: 'title' }, `Period about ${fmt(a.start, { weekday: 'short', day: 'numeric', month: 'short' })}`), h('span', { class: 'meta' }, [`between ${short(a.lo)} and ${short(a.hi)}`, fertility() && a.ov >= today() && `fertile ${span(...a.fertile)}, ovulation about ${short(a.ov)}`].filter(Boolean).join(' · ')))))))),
     likely.length > 0 && h('section', { class: 'block' }, h('h3', {}, 'Your patterns'), h('ul', { class: 'list' }, likely.map(t => h('li', {}, h('span', { class: 'itemtext' }, h('span', {}, h('span', { class: 'title' }, t.text), h('span', { class: 'meta' }, `In ${t.n} of your last ${t.of} cycles`))))))),
     ask.length > 0 && h('section', { class: 'block' }, h('h3', {}, 'Worth asking a doctor about'), ask.map(t => h('p', {}, t)), h('p', { class: 'meta' }, 'Often there’s a simple reason. See a doctor sooner if bleeding is very heavy, pain stops you doing things, or you might be pregnant.')),

@@ -83,6 +83,11 @@ export function phaseOn(m, date) {
   const phase = date <= last ? 'period' : i === list.length - 1 && start === p.start && next && date >= next && date <= today ? 'late' : off > 1 ? 'luteal' : off >= -1 ? 'ovulation' : 'follicular';
   return { phase, day, guess, fertile: fertile && phase !== 'late', peak: fertile && off >= -2, left: next ? daysBetween(date, next) : null };
 }
+// How close it would have been: each past cycle is forecast using only the ones before it.
+export function trackRecord(m, set) {
+  const c = m.cycles.filter(x => !x.skip), off = c.slice(1).map((x, i) => Math.abs(x.cycle - Math.round(usual(c.slice(0, i + 1).map(y => y.cycle), Number(set.length) || 0).length))).slice(-6);
+  return { n: off.length, off: off.length ? mean(off) : null };
+}
 // Things that tend to come back at the same point: in most cycles, and at least three times.
 export function patterns(m, days) {
   const spots = { before: 'in the five days before your period', period: 'during your period', middle: 'around ovulation' }, full = m.cycles.filter(c => c.cycle <= 60).slice(-8), tally = new Map();
