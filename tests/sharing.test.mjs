@@ -85,3 +85,12 @@ test('deleting an account takes what it shared with it', async () => {
   await share(A, NOTE, [(await person(A, 'Cy')).id]); assert.deepEqual(await things(C), ['Trip']);
   await pg.query('delete from auth.users where id = $1', [A]); assert.deepEqual(await things(C), []); assert.deepEqual((await see(C)).people, []);
 });
+
+test('plans can be shared, unknown kinds cannot, and longer notes fit', async () => {
+  const fresh = await database([A, B]), run = (uid, sql, ...v) => fresh.as('authenticated', uid, sql, v), save = (id, kind, body) => run(A, 'select public.share_save($1, $2, $3, $4, 0) v', id, kind, 'Dinner', body);
+  await run(A, `select public.share_me('Ana', 'happy')`);
+  const id = n => `00000000-0000-0000-0000-00000000010${n}`;
+  assert.equal((await save(id(1), 'plan', '{"date":"2027-01-09"}'))[0].v, 1); assert.equal((await save(id(2), 'note', 'x'.repeat(60000)))[0].v, 1);
+  await assert.rejects(save(id(3), 'note', 'x'.repeat(60001)), /too long/); await assert.rejects(save(id(4), 'party', ''), /check constraint/);
+  assert.equal((await run(B, 'select public.share_view() v'))[0].v.things.length, 0);
+});

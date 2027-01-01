@@ -40,7 +40,7 @@ const UNDO = () => chip('Undo', undo);
 // ---------- changes ----------
 const items = () => ({
   steps: can('goals.steps') ? journeys().filter(g => !g.done).flatMap(g => stepsOf(g).filter(s => !s.done).map(s => ({ id: s.id, title: s.title, also: g.title, kind: 'step' }))) : [],
-  plans: can('plans.add') ? range(addDays(today(), -7), addDays(today(), 30)).flatMap(d => plansOn(d).filter(p => !p.repeat && !isDone(p, d)).map(p => ({ id: p.id, title: p.title, date: d, kind: 'plan' }))).concat(plansOn(today()).filter(p => p.repeat && !isDone(p, today())).map(p => ({ id: p.id, title: p.title, date: today(), kind: 'plan', repeats: true }))) : [],
+  plans: can('plans.add') ? range(addDays(today(), -7), addDays(today(), 30)).flatMap(d => plansOn(d).filter(p => !p.repeat && !isDone(p, d)).map(p => ({ id: p.id, title: p.title, date: d, kind: 'plan', shared: !!p.shared }))).concat(plansOn(today()).filter(p => p.repeat && !isDone(p, today())).map(p => ({ id: p.id, title: p.title, date: today(), kind: 'plan', repeats: true, shared: !!p.shared }))) : [],
   goals: journeys().filter(g => !g.done).map(g => ({ id: g.id, title: g.title })),
 });
 function finish(x) {
@@ -51,6 +51,7 @@ function finish(x) {
   return `Ticked “${x.title}”. ${x.kind === 'step' && s.date && s.date >= today() ? 'On time, too. ' : ''}${g ? (next ? `Next on that road: ${next.title}.` : `That was the last step of ${g.title}!`) : ''}`.trim();
 }
 function move(x, date, loose) {
+  if (x.shared) return `“${x.title}” is on someone else’s calendar too, so I’ll leave moving it to you. Tap it in the calendar.`;
   if (x.kind === 'plan' && x.repeats) return `“${x.title}” repeats, so I’d rather you moved it in the calendar. I don’t want to shift all of them by accident.`;
   change([{ id: x.id, patch: x.kind === 'plan' ? { date } : { date, loose: !!loose } }]);
   const g = x.kind === 'step' && get(get(x.id).goal);
@@ -196,7 +197,7 @@ const FOLLOW = {
 };
 // Moves what's left of today to tomorrow.
 function lighten() {
-  const left = plansOn(today()).filter(p => !p.repeat && !isDone(p, today()));
+  const left = plansOn(today()).filter(p => !p.repeat && !p.shared && !isDone(p, today()));
   return left.length ? [chip(`Move today’s ${left.length === 1 ? 'plan' : count(left.length, 'plan')} to tomorrow`, () => { change(left.map(p => ({ id: p.id, patch: { date: addDays(today(), 1) } }))); bot(`Done. ${left.length === 1 ? `“${left[0].title}”` : 'They’re'} tomorrow’s problem now. Today is clear.`, [UNDO()]); })] : [];
 }
 
@@ -263,7 +264,7 @@ function questions(only) {
     hear: t => { const d = when(clean(t), today()); return d && d.date >= today() ? move(s, d.date, d.loose) : /\b(did|done|finished|yes)\b/.test(clean(t)) ? finish(s) : null; },
   }));
   if (only) return q;
-  const open = w.days.filter(d => d < today()).flatMap(d => plansOn(d).filter(p => !p.repeat && !isDone(p, d)));
+  const open = w.days.filter(d => d < today()).flatMap(d => plansOn(d).filter(p => !p.repeat && !p.shared && !isDone(p, d)));
   if (open.length) q.push(() => ({
     ask: `${open.length === 1 ? `“${open[0].title}” didn’t happen` : `${count(open.length, 'plan')} didn’t happen: ${list(open.slice(0, 3).map(p => p.title))}${open.length > 3 ? ' and more' : ''}`}. Carry over?`, chips: [take('Move to tomorrow', () => { change(open.map(p => ({ id: p.id, patch: { date: addDays(today(), 1) } }))); return 'Moved to tomorrow.'; }), take('Let go', () => { change(open.map(p => ({ id: p.id, patch: { deleted: true } }))); return 'Gone. Lighter already. Say “undo” if that was too bold.'; }), take('Leave them', () => 'Left where they are.')],
     hear: t => { const d = when(clean(t), today()); if ((d && d.date >= today()) || yes(t)) { const to = d?.date >= today() ? d.date : addDays(today(), 1); change(open.map(p => ({ id: p.id, patch: { date: to } }))); return `Moved to ${dayName(to)}.`; } return no(t) ? 'Left where they are.' : null; },

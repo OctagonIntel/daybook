@@ -9,13 +9,14 @@ export const KINDS = [
   { id: 'rate', name: 'Rate the day', about: 'Only if you haven’t yet', on: false, at: '20:30' },
   { id: 'study', name: 'Time to study', about: 'On the days you choose, unless you already have', on: false, at: '18:30', week: [1, 2, 3, 4] },
   { id: 'training', name: 'Time to train', about: 'On the days you choose, unless you already have', on: false, at: '17:30', week: [1, 3, 5] },
+  { id: 'meds', name: 'Medicine', about: 'At the times you set. It can come late or not at all, so don’t rely on it alone', on: false },
   { id: 'cycle', name: 'Period expected', about: 'Worded so a locked screen gives nothing away', on: false, at: '09:00', days: '1' },
   { id: 'fertile', name: 'Fertile days start', about: 'Worded the same quiet way', on: false, at: '09:00' },
   { id: 'copy', name: 'Save a copy', about: 'First of each month, for your own safekeeping', on: false, at: '10:00' },
 ];
 export const setup = saved => Object.fromEntries(KINDS.map(k => [k.id, { ...k, ...(saved?.[k.id] || {}) }]));
 
-// what: { plansOn(date), done(plan, date), steps: [{ title, date, done, loose, goal, goalName }], muted: { goalId: true }, rated(date), studied(date), trained(date), checked(date), name }
+// what: { plansOn(date), meds(date), done(plan, date), steps: [{ title, date, done, loose, goal, goalName }], muted: { goalId: true }, rated(date), studied(date), trained(date), checked(date), name }
 export function schedule({ today, now, saved, what, days = 30 }) {
   const k = setup(saved), out = [];
   const at = (date, time, less = 0) => { const [y, m, d] = date.split('-').map(Number), [hh, mm] = time.split(':').map(Number); return new Date(y, m - 1, d, hh, mm - less).getTime(); };
@@ -30,6 +31,7 @@ export function schedule({ today, now, saved, what, days = 30 }) {
     if (k.rate.on && !what.rated(d)) add(`rate:${d}`, at(d, k.rate.at), 'How was today?', 'One tap gives the day its colour.', 'rate');
     if (k.study.on && k.study.week.includes(weekday(d)) && !what.studied(d)) add(`study:${d}`, at(d, k.study.at), 'Time to study', `${what.name} has found the glasses. Even ten minutes makes a bun.`, 'study');
     if (k.training.on && k.training.week.includes(weekday(d)) && !what.trained(d)) add(`training:${d}`, at(d, k.training.at), 'Time to train', 'Short and easy still counts.', 'training');
+    if (k.meds.on) for (const time of [...new Set((what.meds?.(d) || []).map(m => m.time))]) add(`meds:${d}:${time}`, at(d, time), 'A small reminder', 'Something to tick off in Daybook.', 'calendar'); // never says what, on a locked screen
     for (const [id, less] of [['cycle', Number(k.cycle.days)], ['fertile', 0]]) if (k[id].on && what.cycle?.[id === 'cycle' ? 'period' : 'fertile'].includes(addDays(d, less))) add(`${id}:${d}`, at(d, k[id].at), what.cycle.say || 'A heads-up for the days ahead', 'Open to see.', 'cycle');
     if (k.copy.on && d.endsWith('-01')) add(`copy:${d}`, at(d, k.copy.at), 'Save a copy of Daybook?', 'It’s in Settings, under Data and account.', 'settings');
   }

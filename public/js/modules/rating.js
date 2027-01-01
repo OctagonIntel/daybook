@@ -2,6 +2,7 @@
 import { register, all, get, set, h, ui, settings, can, today, addDays, fmt, requestRender } from '../core.js';
 import { sticker } from './bao.js';
 import { slept, hours, usualTimes } from '../sleep.js';
+import { asksCare, careButton, carePanel, medsOn, taken, symptomsOn } from './care-day.js';
 
 export const LEVELS = ['Rough', 'Low', 'Okay', 'Good', 'Great'];
 export const levelName = n => settings().words?.[n - 1] || LEVELS[n - 1];
@@ -31,20 +32,21 @@ export function quickRate() {
 }
 
 register({
-  id: 'rating', name: 'Day rating', about: 'Rate each day to colour the calendar.',
+  id: 'rating', name: 'Day rating', about: 'One tap gives the day its colour. Sleep, medicine and symptoms sit here too.',
   signals: [
     { id: 'rating.good', label: 'Good or great days', count: d => (ratingOf(d) >= 4 ? 1 : 0) },
     { id: 'rating.rated', label: 'Days rated', count: d => (ratingOf(d) ? 1 : 0) },
+    { id: 'rating.meds', label: 'Medicine taken', count: d => medsOn(d).filter(m => taken(m, d)).length },
   ],
-  measures: [{ id: 'rating.sleep', label: 'Hours of sleep', value: d => sleepOn(d), show: hours }],
-  open: true,
+  measures: [{ id: 'rating.sleep', label: 'Hours of sleep', value: d => sleepOn(d), show: hours }, { id: 'rating.symptoms', label: 'Symptoms', value: d => (asksCare() && (ratingOf(d) || symptomsOn(d).length) ? symptomsOn(d).length : null) }],
+  open: true, actions: { 'rating.on': () => true },
   day(date) {
     const day = get('day:' + date) || {};
     const drawings = can('bao.on') ? all('drawing') : [], stuck = stickerOn(date);
     return [
       scale(date),
       h('textarea', { maxlength: 5000, k: 'note' + date, rows: day.note ? 2 : 1, 'aria-label': 'Note about the day', placeholder: 'Note about the day', value: day.note || '', onchange: e => save(date, { note: e.target.value.trim() }) }),
-      (asksSleep() || drawings.length > 0) && h('div', { class: 'stick' }, asksSleep() && sleepButton(date), sleepTimes(date), drawings.length > 0 && (stuck ? h('button', { class: 'quiet', onclick: () => save(date, { sticker: '' }) }, sticker(stuck), 'Peel off') : h('button', { class: 'quiet', 'aria-expanded': String(!!ui.open.stick), onclick: () => { ui.open.stick = !ui.open.stick; requestRender(); } }, 'Stick a drawing on this day')),
+      (asksSleep() || asksCare() || drawings.length > 0) && h('div', { class: 'stick' }, asksSleep() && sleepButton(date), asksCare() && careButton(date), sleepTimes(date), carePanel(date), drawings.length > 0 && (stuck ? h('button', { class: 'quiet', onclick: () => save(date, { sticker: '' }) }, sticker(stuck), 'Peel off') : h('button', { class: 'quiet', 'aria-expanded': String(!!ui.open.stick), onclick: () => { ui.open.stick = !ui.open.stick; requestRender(); } }, 'Stick a drawing on this day')),
         ui.open.stick && !stuck && h('div', { class: 'stickers' }, drawings.map(d => h('button', { 'aria-label': `Stick ${d.name}`, onclick: () => { ui.open.stick = false; save(date, { sticker: d.id }); } }, sticker(d)))))];
   },
 });

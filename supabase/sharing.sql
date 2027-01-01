@@ -26,7 +26,7 @@ create unique index if not exists links_once on sharing.links (least(host, guest
 create index if not exists links_by_guest on sharing.links (guest);
 create table if not exists sharing.things (
   id uuid primary key, owner uuid not null references auth.users (id) on delete cascade,
-  kind text not null check (kind in ('note', 'list')), box bytea not null,
+  kind text not null, box bytea not null,
   rev int not null default 1, edited uuid references auth.users (id) on delete set null, at timestamptz not null default now()
 );
 create index if not exists things_by_owner on sharing.things (owner);
@@ -46,6 +46,9 @@ do $$ begin
     alter table sharing.entries add box bytea; update sharing.entries set box = sealed.shut(jsonb_build_object('text', text)); alter table sharing.entries alter box set not null, drop text;
   end if;
 end $$;
+-- Plans were added later, so an older table still has to let them in.
+alter table sharing.things drop constraint if exists things_kind_check;
+alter table sharing.things add constraint things_kind_check check (kind in ('note', 'list', 'plan'));
 alter table sharing.people enable row level security;
 alter table sharing.invites enable row level security;
 alter table sharing.tries enable row level security;
@@ -147,7 +150,7 @@ create or replace function public.share_save(thing uuid, kind text, title text, 
 language plpgsql security definer set search_path = '' as $$
 declare me uuid := sharing.me(); now_at int; words bytea;
 begin
-  if coalesce(length(trim(share_save.title)), 0) not between 1 and 120 or coalesce(length(share_save.body), 20001) > 20000 then raise exception 'That’s too long to save'; end if;
+  if coalesce(length(trim(share_save.title)), 0) not between 1 and 120 or coalesce(length(share_save.body), 60001) > 60000 then raise exception 'That’s too long to save'; end if;
   words := sealed.shut(jsonb_build_object('title', trim(share_save.title), 'body', share_save.body));
   if base = 0 then
     if (select count(*) from sharing.things t where t.owner = me) >= 200 then raise exception 'That’s the most you can share. Delete something first.'; end if;

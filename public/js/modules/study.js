@@ -118,7 +118,7 @@ const chart = days => columns({ id: 'study', items: days.map(d => ({ key: d, tic
 const rows = list => h('ul', { class: 'list' }, list.map(s => h('li', {}, h('span', { class: 'itemtext' }, h('span', {}, h('span', { class: 'title' }, goalName(s)), h('span', { class: 'meta' }, `${fmt(s.date, { weekday: 'short', day: 'numeric', month: 'short' })}, ${length(s.minutes)}`))), h('button', { class: 'quiet', 'aria-label': `Remove ${length(s.minutes)} of study`, onclick: () => remove([s.id], 'Session removed') }, '×'))));
 
 register({
-  id: 'study', name: 'Study', about: 'A study clock with company. Each session steams a bun.',
+  id: 'study', name: 'Study', about: 'A corner table and a clock with company. Each session steams a bun.',
   signals: [{ id: 'study.minutes', label: 'Minutes studied', insight: 'Studied', count: d => minutesOn(d) }, { id: 'study.sessions', label: 'Study sessions', goalOnly: true, count: d => on('study', d).length }],
   measures: [{ id: 'study.time', label: 'Minutes of study a day', value: d => minutesOn(d), show: n => n.toFixed(0) }],
   actions: { 'study.start': o => { start(o); return true; }, 'study.for': studiedFor, 'study.on': minutesOn },
