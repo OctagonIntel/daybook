@@ -72,12 +72,12 @@ function walk() {
 // ---------- his spot on a block ----------
 // Pick him up and set him down on top of anything with an edge. One spot for each page, kept on this device only.
 const KEY = 'daybook-spot', BLOCKS = 'main .card, main .day, main .sheets, main .week, main .coming, main .countdowns, main .block, main .journey, main .tile, main .moregrid button, main .notecard, main .list > li, main .fold, main .whoami, main .setgrid button, main .themes button, main .pad, main .studying, main .meet';
-let spots = null, spot = null, carried = false;
+let spots = null, spot = null, carried = false, falling = null;
 const blocks = () => [...document.querySelectorAll(BLOCKS)].filter(b => b.offsetWidth > 60);
 const readSpots = () => { if (!spots) { try { spots = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { spots = {}; } } return spots; };
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(spots)); } catch { /* blocked: until the app closes */ } };
 const where = () => [ui.view, ui.view === 'calendar' ? (ui.mode === 'week' ? 'week' : '') : ui.noteopen && ui.view === 'notes' ? 'note' : ui.view === 'settings' ? ui.setpage : ''].filter(Boolean).join('/');
-document.addEventListener('signed-out', () => { spots = null; spot = null; home.classList.remove('perched'); });
+document.addEventListener('signed-out', () => { falling?.cancel(); falling = null; spots = null; spot = null; home.classList.remove('perched'); });
 document.addEventListener('bao-home', () => { spots = {}; keep(); leave(); talk('Coming!'); });
 const leave = () => { if (spot) hush(); spot = null; home.classList.remove('perched', 'low'); x = null; walk(); };
 // Somewhere along the top edge where he's not in front of anything you might want to tap.
@@ -89,23 +89,37 @@ function along(b, want, fit) {
   if (top < tall + 4) return null; for (let d = 0; d < b.width; d += 8) for (const at of [want + d, want - d]) if (at >= b.left + 8 && at <= b.right - 8 && free(at)) return at; return null;
 }
 function perch() {
-  if (carried) return true; const s = readSpots()[where()], el = s && blocks()[s.i], b = el?.getBoundingClientRect(), got = b && room(b, b.left + b.width * s.f), at = got?.at;
+  if (carried || falling) return true; const s = readSpots()[where()], el = s && blocks()[s.i], b = el?.getBoundingClientRect(), got = b && room(b, b.left + b.width * s.f), at = got?.at;
   if (!got) { if (spot) leave(); return false; }
   spot = s; home.style.setProperty('--fit', got.fit); home.classList.add('perched'); home.classList.remove('tuck', 'walking'); home.style.setProperty('--px', `${Math.round(at + scrollX)}px`); home.style.setProperty('--py', `${Math.round(b.top + scrollY + 3)}px`);
   home.classList.toggle('low', b.top + scrollY < body.offsetHeight + 90); home.style.setProperty('--nudge', `${Math.round(Math.max(130 - at, 0) - Math.max(at + 130 - innerWidth, 0))}px`);
   return true;
 }
-let seat = null; const sit = el => { if (seat === el) return; seat?.classList.remove('seat'); el?.classList.add('seat'); seat = el; };
-// The block whose top edge is closest under his feet.
-const below = (cx, cy) => blocks().map(el => ({ el, b: el.getBoundingClientRect() })).filter(({ b }) => cx > b.left && cx < b.right && b.top > cy - 46 && b.top < cy + 110 && b.top > 40).sort((p, q) => Math.abs(p.b.top - cy) - Math.abs(q.b.top - cy))[0];
+// Let go, and he drops: down to the first edge below him with room, or else all the way to the bar. He never jumps sideways to get there.
+const bar = () => { const nav = document.querySelector('.top nav'); return phone.matches && nav ? nav.getBoundingClientRect().top : innerHeight; };
+function landing(cx, feet) {
+  for (const { el, b } of blocks().map(el => ({ el, b: el.getBoundingClientRect() })).filter(({ b }) => cx > b.left && cx < b.right && b.top > Math.max(40, feet - 30) && b.top < bar() - 12).sort((p, q) => p.b.top - q.b.top)) { const got = room(b, cx); if (got && Math.abs(got.at - cx) < 90) return { el, b, ...got }; }
+  return null;
+}
+// Falls dx, dy pixels into the place where he already stands, with one small bounce. Worked out frame by frame, so it speeds up like a real fall.
+function fall(dx, dy, fit, done) {
+  const end = () => { falling = null; done(); }; if (calm.matches || Math.abs(dy) + Math.abs(dx) < 3) return end();
+  const G = 0.0032, hop = dy > 0 ? dy + 8 : 0, up = hop ? Math.sqrt(2 * G * hop) : 0, drop = hop ? (up + Math.sqrt(2 * G * 8)) / G : Math.sqrt((2 * -dy) / G), back = Math.min(0.32, (hop ? 0.3 : G * drop) * 0.24), rise = (2 * back) / G, all = drop + rise, n = Math.ceil(all / 16);
+  const at = t => (t >= drop ? -(back * (t - drop) - (G * (t - drop) ** 2) / 2) : dy - up * t + (G * t * t) / 2);
+  const frames = Array.from({ length: n + 1 }, (_, i) => { const t = (all * i) / n, left = Math.max(0, 1 - t / drop), size = (1 + (fit - 1) * (1 - left)) / fit; return { transform: `translate(${((dx * left) / fit).toFixed(1)}px, ${(Math.min(at(t), hop ? dy : 0) / fit).toFixed(1)}px) scale(${size.toFixed(3)}) rotate(${(Math.sin(left * 6) * 7 * left).toFixed(1)}deg)` }; });
+  const run = (falling = body.animate(frames, { duration: all })), thud = setTimeout(() => { if (falling === run) move('boing'); }, drop); run.onfinish = end; run.oncancel = () => clearTimeout(thud);
+}
 body.addEventListener('pointerdown', e => lift(e, { el: body, ghost: false, hold: 0,
-  start() { carried = true; wake(); hush(); home.classList.add('carried'); home.classList.remove('perched', 'tuck', 'duck'); home.style.setProperty('--cx', `${e.clientX}px`); home.style.setProperty('--cy', `${e.clientY}px`); feel('party'); },
-  move(cx, cy) { home.style.setProperty('--cx', `${cx}px`); home.style.setProperty('--cy', `${cy}px`); sit(below(cx, cy + 26)?.el); },
-  drop(cx, cy) { const t = below(cx, cy + 26), low = cy > innerHeight - (phone.matches ? 96 : 60), at = t && !low && room(t.b, cx)?.at; settleDown(); readSpots();
-    if (at) { spots[where()] = { i: blocks().indexOf(t.el), f: Math.min(0.98, Math.max(0.02, (at - t.b.left) / t.b.width)) }; keep(); perch(); move('boing'); if (manner() === 'silly' && Math.random() < 0.6) talk(pick(['Nice view from here.', 'This is my block now.', 'Is this seat taken?', 'I can see your whole week.'])); }
-    else { delete spots[where()]; keep(); leave(); if (t && !low) talk('I’d be in the way there.'); } },
-  cancel() { settleDown(); leave(); } }));
-function settleDown() { carried = false; sit(null); home.classList.remove('carried'); feel('happy'); }
+  start() { falling?.cancel(); falling = null; carried = true; wake(); hush(); home.classList.add('carried'); home.classList.remove('perched', 'tuck', 'duck', 'walking'); home.style.setProperty('--cx', `${e.clientX}px`); home.style.setProperty('--cy', `${e.clientY}px`); feel('party'); },
+  move(cx, cy) { home.style.setProperty('--cx', `${cx}px`); home.style.setProperty('--cy', `${cy}px`); },
+  drop(cx, cy) {
+    const feet = cy + 34, t = landing(cx, feet); carried = false; home.classList.remove('carried'); readSpots();
+    if (t) { spots[where()] = { i: blocks().indexOf(t.el), f: Math.min(0.98, Math.max(0.02, (t.at - t.b.left) / t.b.width)) }; keep(); perch(); return fall(cx - t.at, feet - t.b.top - 3, t.fit, () => { feel('happy'); perch(); if (manner() === 'silly' && Math.random() < 0.6) talk(pick(['Nice view from here.', 'This is my block now.', 'Is this seat taken?', 'I can see your whole week.'])); }); }
+    // Nothing in the way: he lands on the bar right there, and walks back to his place.
+    delete spots[where()]; keep(); spot = null; home.classList.remove('perched', 'low'); x = cx; home.style.setProperty('--time', '0ms'); home.style.setProperty('--x', `${cx}px`); home.style.setProperty('--floor', `${Math.round(innerHeight - bar())}px`); stand(1800);
+    fall(0, Math.min(0, feet - bar()), 1, () => { feel('happy'); walk(); });
+  },
+  cancel() { carried = false; home.classList.remove('carried'); feel('happy'); leave(); } }));
 
 // Called while a screen is being built, so it waits for the new screen before looking at it.
 let queued = null, page;

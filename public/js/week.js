@@ -1,17 +1,12 @@
-// The week, hour by hour: seven days side by side, or three on a phone. What lasts all day sits on top, everything with a time below.
+// The week, hour by hour, seven days side by side. What lasts all day sits on top, everything with a time below.
 // Tap an empty hour for a new event. Hold and drag an event to move it, or its lower edge to make it longer.
 import { h, ui, today, addDays, daysBetween, range, fmt, weekStart, requestRender } from './core.js';
 import { eventsOn, isDone, planBy, openPlan, reschedule, target } from './modules/plans.js';
 import { long } from './plan-dates.js';
 import { lift, dayAt } from './drag.js';
 
-const HOUR = 46, narrow = matchMedia('(max-width: 700px)'); narrow.addEventListener('change', () => requestRender());
-export const weekSize = () => (narrow.matches ? 3 : 7);
-export function weekDays() {
-  const n = weekSize(); if (n === 7) return range(weekStart(ui.date), addDays(weekStart(ui.date), 6));
-  if (!ui.threefrom || ui.date < ui.threefrom || ui.date > addDays(ui.threefrom, 2)) ui.threefrom = ui.date;
-  return range(ui.threefrom, addDays(ui.threefrom, 2));
-}
+const HOUR = 46;
+export const weekDays = () => range(weekStart(ui.date), addDays(weekStart(ui.date), 6));
 export function weekTitle() { const d = weekDays(), a = d[0], b = d.at(-1), same = a.slice(0, 7) === b.slice(0, 7); return `${same ? Number(a.slice(8)) : fmt(a, { day: 'numeric', month: 'short' })} – ${fmt(b, { day: 'numeric', month: same ? 'long' : 'short' })}`; }
 const mins = t => Number(t.slice(0, 2)) * 60 + Number(t.slice(3)), clock = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`, near = m => Math.round(m / 15) * 15;
 const topped = p => long(p) || !p.time;
@@ -40,7 +35,7 @@ export function weekView(pick) {
   const scroller = h('div', { class: 'whours', role: 'group', 'aria-label': 'Hour by hour', tabindex: 0, onscroll: e => { top = e.currentTarget.scrollTop; } }, h('div', { class: 'wgrid', vars: { n: days.length, hour: `${HOUR}px` } },
     h('div', { class: 'wtimes', 'aria-hidden': 'true' }, Array.from({ length: 23 }, (_, i) => h('span', { vars: { at: i + 1 } }, `${i + 1}`))),
     days.map(d => h('div', { class: 'wcol' + (d === today() ? ' now' : ''), 'data-day': d, onclick: e => { if (e.target !== e.currentTarget) return; const r = e.currentTarget.getBoundingClientRect(), m = Math.min(1380, Math.floor((((e.clientY - r.top) / HOUR) * 60) / 30) * 30); pick(d); openPlan(null, d, { time: clock(m), end: clock(Math.min(1439, m + 60)) }); } },
-      lanes(eventsOn(d).filter(p => !topped(p))).map(({ p, a, b, lane, of }) => h('button', { class: `wevent ${look(p, d)}${b - a < 45 ? ' slim' : ''}`, k: 'we' + p.id + d, vars: { a: a / 60, b: b / 60, lane, of }, 'aria-label': `${p.title}, ${fmt(d, { weekday: 'long' })} ${p.time}${p.end ? ` to ${p.end}` : ''}${isDone(p, d) ? ', done' : ''}`, onpointerdown: grab(p, d, d), onclick: () => open(p, d) }, h('b', {}, p.title), h('span', { class: 'wtime' }, p.end ? `${p.time}–${p.end}` : p.time), !p.outside && h('i', { class: 'grip', 'aria-hidden': 'true' }))),
+      lanes(eventsOn(d).filter(p => !topped(p))).map(({ p, a, b, lane, of }) => h('button', { class: `wevent ${look(p, d)}${b - a < 45 ? ' slim' : ''}${of > 1 ? ' tight' : ''}`, k: 'we' + p.id + d, vars: { a: a / 60, b: b / 60, lane, of }, 'aria-label': `${p.title}, ${fmt(d, { weekday: 'long' })} ${p.time}${p.end ? ` to ${p.end}` : ''}${isDone(p, d) ? ', done' : ''}`, onpointerdown: grab(p, d, d), onclick: () => open(p, d) }, h('b', {}, p.title), h('span', { class: 'wtime' }, p.end ? `${p.time}–${p.end}` : p.time), !p.outside && h('i', { class: 'grip', 'aria-hidden': 'true' }))),
       d === today() && h('i', { class: 'wnow', 'aria-hidden': 'true', vars: { at: now / 60 } })))));
   // Starts at the first thing of the week, or at seven. After that it stays where you left it.
   setTimeout(() => { if (!scroller.isConnected) return; if (top === null) { const first = Math.min(...days.flatMap(d => eventsOn(d).filter(p => !topped(p)).map(p => mins(p.time))), days.includes(today()) ? Math.max(0, now - 60) : 1440, 480); top = Math.max(0, (first / 60) * HOUR - 24); } scroller.scrollTop = top; }, 0);
