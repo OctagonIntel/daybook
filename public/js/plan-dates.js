@@ -18,7 +18,7 @@ export function tidyWhen(p) {
 }
 export const long = p => (p.days || 1) > 1;
 // Birthdays and trips are there to look forward to, not to tick off.
-export const canTick = p => !long(p) && p.repeat !== 'yearly';
+export const canTick = p => !p.outside && !long(p) && p.repeat !== 'yearly';
 
 const week = d => addDays(d, -((weekday(d) + 6) % 7)), every = p => p.every || 1, days = p => (p.repeat === 'weekdays' ? [1, 2, 3, 4, 5] : p.on?.length ? p.on : [weekday(p.date)]);
 const months = (a, b) => (b.slice(0, 4) - a.slice(0, 4)) * 12 + (b.slice(5, 7) - a.slice(5, 7)), step = p => every(p) * (p.repeat === 'yearly' ? 12 : 1);

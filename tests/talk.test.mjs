@@ -73,3 +73,14 @@ test('levels, blocks and lines', () => {
   assert.equal(block('work was crazy busy')[0], 'busy'); assert.equal(block('blorp'), undefined);
   for (const l of Object.values(LINES)) assert.ok(l.length >= 2 && l.every(x => x.length < 180));
 });
+test('the details of an event, in your own words', () => {
+  const pick = s => { const { title, date, time, end, repeat, every, on, days, mins } = read(s, { now: '2027-01-01', things: {} }); return JSON.parse(JSON.stringify({ title, date, time: time || undefined, end, repeat, every, on, days, mins })); };
+  assert.deepEqual(pick('Add gym every monday and wednesday at 6pm for an hour'), { title: 'Gym', date: '2027-01-04', time: '18:00', end: '19:00', repeat: 'weekly', on: [1, 3] });
+  assert.deepEqual(pick('Add meeting with Sam tomorrow 3-5pm'), { title: 'Meeting with Sam', date: '2027-01-02', time: '15:00', end: '17:00' });
+  assert.deepEqual(pick('Add Lisbon trip from 8 february to 12 february'), { title: 'Lisbon trip', date: '2027-02-08', days: 5 });
+  assert.deepEqual(pick('Add camping 3-7 march'), { title: 'Camping', date: '2027-03-03', days: 5 });
+  assert.deepEqual(pick('Add bins every other week on friday'), { title: 'Bins', date: '2027-01-08', repeat: 'weekly', every: 2 });
+  assert.deepEqual(pick('Add dentist friday at 3'), { title: 'Dentist', date: '2027-01-08', time: '15:00' });
+  assert.deepEqual(pick('Add lunch on monday 11:30 to 13:00'), { title: 'Lunch', date: '2027-01-04', time: '11:30', end: '13:00' });
+  assert.deepEqual(pick('Add rent every month on 1 february'), { title: 'Rent', date: '2027-02-01', repeat: 'monthly' });
+});

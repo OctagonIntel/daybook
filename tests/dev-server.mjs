@@ -67,6 +67,13 @@ http.createServer(async (req, res) => {
     if (url.pathname === '/auth/v1/logout') { const mine = how[req.headers.authorization]?.session_id, who = passes[req.headers.authorization]; if (who) await pg.query(url.searchParams.get('scope') === 'others' ? 'delete from auth.sessions where user_id = $2 and id <> $1' : 'delete from auth.sessions where user_id = $2 and id = $1', [mine, who]); return send(204); }
     // Stands for opening both links after asking for another email.
     if (url.pathname === '/moved') { const to = url.searchParams.get('to'), from = moves[to]; if (!from) return send(404, {}); USERS[to] = USERS[from]; delete USERS[from]; if (words[from]) words[to] = words[from]; if (steps[from]) { steps[to] = steps[from]; delete steps[from]; } for (const k in renewals) if (renewals[k] === from) renewals[k] = to; const access = 'moved' + ++n; await pass('Bearer ' + access, to, 'otp'); return send(200, { hash: `#access_token=${access}&refresh_token=x&expires_in=3600&type=email_change` }); }
+    // Stands for the helper that fetches a Google calendar: a few made-up events around today. A link with "gone" in it stopped working.
+    if (url.pathname === '/functions/v1/google') {
+      if (!passes[req.headers.authorization]) return send(401, { message: 'Not signed in' }); if (/gone/.test(body.link)) return send(404, { message: 'Google didn’t give the calendar' });
+      const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10).replaceAll('-', ''), event = (id, name, ...lines) => ['BEGIN:VEVENT', `UID:${id}@example.com`, `SUMMARY:${name}`, ...lines, 'END:VEVENT'];
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end(['BEGIN:VCALENDAR', 'VERSION:2.0', ...event('a', 'Team lunch', `DTSTART:${day(0)}T120000`, `DTEND:${day(0)}T130000`, 'LOCATION:Noodle bar'), ...event('b', 'Conference', `DTSTART;VALUE=DATE:${day(2)}`, `DTEND;VALUE=DATE:${day(5)}`), ...event('c', 'Standup', `DTSTART:${day(1)}T090000`, `DTEND:${day(1)}T091500`, 'RRULE:FREQ=DAILY;COUNT=5'), 'END:VCALENDAR', ''].join('\r\n'));
+    }
     if (url.pathname.startsWith('/rest/')) {
       const USER = passes[req.headers.authorization], as = (role, who, sql, params) => ask(role, who, sql, params, strong.has(req.headers.authorization) ? 'aal2' : 'aal1', how[req.headers.authorization]);
       if (!USER) return send(401, { code: 'PGRST301', message: 'JWT expired' });

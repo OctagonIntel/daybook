@@ -3,6 +3,7 @@ import { register, all, getAny, on, set, put, h, svg, ui, today, addDays, fmt, d
 import { model, phaseOn, patterns, worthAsking, trackRecord } from '../cycle-math.js';
 import { wipe } from '../safekeeping.js';
 import { columns } from './chart.js';
+import { reminderSettings } from '../reminders.js';
 
 const FLOW = [[0, 'None'], [1, 'Spotting'], [2, 'Light'], [3, 'Medium'], [4, 'Heavy']];
 const FEEL = ['Cramps', 'Headache', 'Backache', 'Bloating', 'Tender breasts', 'Tired', 'Spots', 'Cravings', 'Feeling sick', 'Poor sleep'], MOOD = ['Calm', 'Happy', 'Energetic', 'Irritable', 'Low', 'Anxious'];
@@ -126,7 +127,8 @@ function customise() {
     shows('feel') && editWords('Your symptoms', 'feels', FEEL), shows('mood') && editWords('Your moods', 'moods', MOOD),
     h('h4', {}, 'Your usual numbers'), number('Cycle length', 'length', 15, 90, 'First day to first day. Used until you’ve logged a few.', '29'), number('Period length', 'bleed', 1, 15, 'In days.', '5'), fertility() && number('Ovulation to next period', 'after', 7, 19, 'Leave empty to work it out from what you log.', String(Math.round(now().after))),
     h('h4', {}, 'Names'), text('This page', p.title, v => save({ title: v }), 'Cycle', 'Shown in the menu, so pick something private if you like.'), fertility() && Object.keys(PHASES).filter(k => k !== 'late').map(k => text(PHASES[k][0], p.names?.[k], v => save({ names: { ...(p.names || {}), [k]: v } }), PHASES[k][0])),
-    text('Reminder wording', p.say, v => save({ say: v }), 'A heads-up for the days ahead', 'Shows on a locked screen, so it doesn’t mention periods unless you write that. Switch it on in Settings, under Reminders.'),
+    text('Reminder wording', p.say, v => save({ say: v }), 'A heads-up for the days ahead', 'Shows on a locked screen, so it doesn’t mention periods unless you write that.'),
+    h('h4', {}, 'Reminders'), reminderSettings(['cycle', ...(fertility() ? ['fertile'] : [])]),
     h('h4', {}, 'Privacy'), h('p', { class: 'meta' }, 'This is stored with the rest of your Little Dumpling. ', h('a', { href: 'privacy.html' }, 'What is stored, and who can see it')),
     ui.erasing ? h('div', { class: 'row' }, h('p', {}, 'Erase every cycle entry for good? This can’t be undone.'), h('button', { class: 'danger', onclick: eraseAll }, 'Erase for good'), h('button', { onclick: () => { ui.erasing = false; requestRender(); } }, 'Keep them')) : h('div', { class: 'row' }, h('button', { class: 'quiet', onclick: () => { ui.erasing = true; requestRender(); } }, 'Erase all cycle entries'))));
 }

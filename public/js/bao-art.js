@@ -4,7 +4,10 @@ export const P = (d, fill, more) => ['path', { d, fill, ...more }];
 export const L = (d, stroke = '#3a2822', w = 2.5) => ['path', { d, fill: 'none', stroke, 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }];
 const G = (attrs, ...kids) => ['g', attrs, kids.filter(Boolean)];
 const O = (cx, cy, rx, ry, fill, more) => ['ellipse', { cx, cy, rx, ry, fill, ...more }];
-const INK = '#3a2822', EDGE = '#c39a6e', FOLD = '#dcb587';
+const INK = '#3a2822', EDGE = '#c39a6e';
+// What he's made of: [name, dough, edge, folds, feet].
+export const DOUGHS = { plain: ['Plain flour', '#fdf1dc', EDGE, '#dcb587', '#f0d3a9'], golden: ['Pan-fried', '#f6d79b', '#b07f3c', '#d19f55', '#e2b66c'], matcha: ['Matcha', '#dfe9c2', '#85975a', '#adbf82', '#c4d3a0'], berry: ['Strawberry', '#fbd9d3', '#c27f7b', '#e3a9a3', '#efbdb6'], taro: ['Taro', '#e7d8ec', '#94799f', '#bda3c7', '#d2bedb'], sesame: ['Black sesame', '#cfc8c1', '#6f655e', '#9a9089', '#b3aaa2'] };
+export const CHEEKS = { rosy: 'Rosy', freckles: 'Freckles', none: 'Bare' };
 
 // Something to carry, by page.
 export const HOLD = {
@@ -36,21 +39,22 @@ const ARMS = {
 };
 
 // mood: happy, party, wait, nap or love. worn: [{ where, kids }].  Flat colours only: Bao is a 2D dumpling.
-export function baoArt({ mood = 'happy', hold = '', worn = [], shadow = true } = {}) {
-  const at = k => worn.filter(w => (w.where || 'head') === k).slice(-1).flatMap(w => w.kids), arms = ARMS[mood === 'party' ? 'up' : 'low'], dough = '#fdf1dc', arm = d => P(d, dough, { stroke: EDGE, 'stroke-width': 1.5, 'stroke-linejoin': 'round' });
+export function baoArt({ mood = 'happy', hold = '', worn = [], shadow = true, made = 'plain', cheeks = 'rosy' } = {}) {
+  const [, dough, EDGE, FOLD, feet] = DOUGHS[made] || DOUGHS.plain;
+  const at = k => worn.filter(w => (w.where || 'head') === k).slice(-1).flatMap(w => w.kids), arms = ARMS[mood === 'party' ? 'up' : 'low'], arm = d => P(d, dough, { stroke: EDGE, 'stroke-width': 1.5, 'stroke-linejoin': 'round' });
   return [
     shadow && O(50, 96.500, 31, 3.400, '#2b1a10', { opacity: 0.16 }),
-    G({ class: 'legs' }, ...[38.5, 61.5].map(x => O(x, 92.500, 7.2, 4.2, '#f0d3a9', { stroke: EDGE, 'stroke-width': 1.5 }))),
+    G({ class: 'legs' }, ...[38.5, 61.5].map(x => O(x, 92.500, 7.2, 4.2, feet, { stroke: EDGE, 'stroke-width': 1.5 }))),
     G({ class: 'body' },
       G({ class: 'arm left' }, arm(arms[0])), !HOLD[hold] && G({ class: 'arm right' }, arm(arms[1])),
       P(BODY, dough, { stroke: EDGE, 'stroke-width': 1.6 }),
       // folds running down from the knot
       L('M44.500 33.500Q40.500 39.500 31.500 42.500M47.800 34.500Q46.500 40.500 41 45M55.500 33.500Q59.500 39.500 68.500 42.500M52.200 34.500Q53.500 40.500 59 45', FOLD, 2),
       P(KNOT, dough, { stroke: EDGE, 'stroke-width': 1.5, 'stroke-linejoin': 'round' }), L('M46 29.800c-.3-4 6.800-5.600 7.800-2 .7 2.800-3.400 3.600-4 1.500', FOLD, 1.7),
-      O(28, 64, 5.4, 3.8, '#f4b0a4'), O(72, 64, 5.4, 3.8, '#f4b0a4'),
+      ...(cheeks === 'none' ? [] : cheeks === 'freckles' ? [25.5, 29, 32, 68, 71, 74.5].map((x, i) => O(x, 63 + (i % 3 === 1 ? 2.6 : 0), 1.1, 1.1, EDGE)) : [O(28, 64, 5.4, 3.8, '#f4b0a4'), O(72, 64, 5.4, 3.8, '#f4b0a4')]),
       mood === 'wait' && L('M33.500 46.300q2.600-2.600 6-2.800M66.500 46.300q-2.600-2.600-6-2.800', INK, 1.9),
       G({ class: 'eyes' }, ...(EYES[mood] || EYES.happy)), G({ class: 'mouth' }, ...(MOUTH[mood] || MOUTH.happy)),
-      HOLD[hold] && G({ class: 'hold' }, ...HOLD[hold], O(79.5, 74, 5, 4.6, '#faead0', { stroke: EDGE, 'stroke-width': 1.4 })),
+      HOLD[hold] && G({ class: 'hold' }, ...HOLD[hold], O(79.5, 74, 5, 4.6, dough, { stroke: EDGE, 'stroke-width': 1.4 })),
       ...at('body'), ...at('face'), ...at('head')),
     mood === 'party' && G({ class: 'sparks' }, spark(8, 28, 5), spark(91, 22, 6), spark(97, 38, 3)),
     mood === 'nap' && G({ class: 'zz' }, L('M78 30h6l-6 7h6', 'currentColor', 1.9), L('M88 17h7.500l-7.500 9h7.500', 'currentColor', 2.2)),

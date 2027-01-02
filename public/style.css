@@ -125,8 +125,8 @@ button.itemtext { display: block; }
 .gotoday { margin-left: auto; }
 nav svg { display: none; }
 .planform { display: grid; gap: 8px; }
-.planform input[type=time] { width: 118px; }
-.planform input[type=date] { width: 150px; }
+.planform input.timepick { width: 118px; }
+.planform input.datepick { width: 150px; }
 .planform select { flex: 1 1 120px; width: auto; }
 
 /* meals */
@@ -265,7 +265,7 @@ details { font-size: inherit; color: inherit; }
 .chips button[aria-pressed=true] { background: var(--act); color: var(--act-ink); border-color: var(--act); }
 .trainrow { display: grid; grid-template-columns: 1fr 110px; gap: 8px; }
 .steps-add { flex-wrap: nowrap; margin-top: 8px; }
-.steps-add input[type=date] { width: 150px; flex: none; }
+.steps-add input.datepick { width: 150px; flex: none; }
 .late { color: var(--danger); }
 .lead { font-size: 1.0625rem; margin-bottom: 12px; }
 .mealday { padding: calc(14px * var(--gap)) 0; border-bottom: 1px solid var(--line); }
@@ -552,8 +552,8 @@ button.itemtext { border-radius: var(--r); font-weight: 400; } button.itemtext .
 .studying .row { justify-content: center; margin: 14px 0 6px; } .small { font-size: .8125rem; }
 .gap { display: grid; justify-items: center; } .gap .bubble { background: var(--press); border-radius: 18px; padding: 12px 18px; margin-top: 12px; max-width: 40ch; font-weight: 500; text-wrap: pretty; }
 .guide.fresh { justify-items: center; text-align: center; } .newbun .bun { width: 130px; }
-.shelf { list-style: none; padding: 0; margin: 12px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 16px 10px; }
-.shelf li { display: grid; justify-items: center; align-content: start; gap: 2px; text-align: center; font-size: .875rem; line-height: 1.3; } .shelf .meta { font-size: .8125rem; }
+.bunshelf { list-style: none; padding: 0; margin: 12px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 16px 10px; }
+.bunshelf li { display: grid; justify-items: center; align-content: start; gap: 2px; text-align: center; font-size: .875rem; line-height: 1.3; min-width: 0; overflow-wrap: anywhere; } .bunshelf .meta { font-size: .8125rem; }
 .bun { width: 72px; } .bun.secret { color: var(--press); } .unknown strong { color: var(--soft); }
 
 /* talking to Bao */
@@ -565,7 +565,7 @@ button.itemtext { border-radius: var(--r); font-weight: 400; } button.itemtext .
 .chat .steps-add { margin: 0; }
 
 /* reminders and small bits */
-.remind { display: grid; gap: 8px; } .remind > .row { padding-left: 2px; } .remind input[type=time] { width: 130px; } .remind select { width: auto; } .chips.days { margin: 0; } .chips.days button { padding: 0 11px; min-width: 44px; }
+.remind { display: grid; gap: 8px; } .remind > .row { padding-left: 2px; } .remind input.timepick { width: 130px; } .remind select { width: auto; } .chips.days { margin: 0; } .chips.days button { padding: 0 11px; min-width: 44px; }
 .tick { display: flex !important; align-items: center; gap: 12px !important; min-height: 44px; }
 .cover { display: flex; align-items: center; gap: 12px; margin: 4px 0; } .cover select { width: auto; min-height: 40px; }
 a.button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: var(--r); background: var(--press); color: var(--ink); text-decoration: none; font-weight: 550; }
@@ -673,7 +673,7 @@ mark { background: color-mix(in srgb, var(--h4) 45%, transparent); color: inheri
 .cyclekey { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 12px 0; font-size: .8125rem; color: var(--soft); } .cyclekey span { display: inline-flex; align-items: center; gap: 6px; } .cyclekey span::before { content: ""; width: 14px; height: 14px; border-radius: 50%; }
 .learning { margin-top: 20px; max-width: 62ch; display: grid; gap: 6px; } .learning p { margin: 0; } .learning .steps { display: flex; gap: 5px; } .learning .steps i { width: 30px; height: 7px; border-radius: 4px; background: var(--press); box-shadow: inset 0 0 0 1px var(--line); } .learning .steps .on { background: var(--act); box-shadow: none; }
 /* Nothing floats over something you might want to tap. */
-.tuck .palbody, .tuck .palbody:hover, .tuck.up .palbody { translate: 0 86%; } body:has(#toast:not([hidden])) .palbody { translate: 0 120%; } body:has(#toast:not([hidden])) #pal .bubble { opacity: 0; pointer-events: none; }
+.tuck .palbody, .tuck .palbody:hover, .tuck.up .palbody { translate: 0 76%; } body:has(#toast:not([hidden])) .palbody { translate: 0 120%; } body:has(#toast:not([hidden])) #pal .bubble { opacity: 0; pointer-events: none; }
 @media (max-width: 860px) { #toast { bottom: calc(74px + env(safe-area-inset-bottom)); } }
 
 /* Days stay plain, with the rating as a slice along the bottom edge. Cycle marks sit on the top edge, so the two never meet. */
@@ -825,7 +825,7 @@ main:focus, main h1:focus, main h2:focus { outline: none; }
 .eventsheet { width: min(480px, calc(100vw - 24px)); max-height: min(760px, calc(100dvh - 40px)); padding: 0; border: 1px solid var(--line); border-radius: 18px; background: var(--ground); color: var(--ink); overflow: hidden; } .eventsheet::backdrop { background: rgb(20 15 12 / .45); } .eventsheet[open] { display: grid; } .eventsheet form { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; max-height: inherit; }
 .evtop { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); } .evbody { overflow: auto; overscroll-behavior: contain; padding: 14px 16px 20px; display: grid; gap: 12px; align-content: start; } .evbody > p { margin: 0; } .evbody .chips { margin: 0; }
 .evtitle { font-size: 1.25rem; font-weight: 600; width: 100%; } .evbox { display: grid; gap: 10px; padding: 12px 14px; border-radius: var(--card); background: var(--sheet); } .evbox .setting { padding: 0; } .evbox p { margin: 0; } .evbox .setting > div { display: grid; }
-.evrow { display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: center; gap: 8px; } .evname { color: var(--soft); font-size: .875rem; } .evset { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; } .evset select { flex: 1 1 130px; min-width: 0; width: auto; max-width: 100%; } .evset input[type=date] { flex: 1 1 140px; width: auto; min-width: 0; } .evset input[type=time] { flex: 0 1 116px; width: auto; } .evset input[type=number] { width: 76px; }
+.evrow { display: grid; grid-template-columns: 62px minmax(0, 1fr); align-items: center; gap: 8px; } .evname { color: var(--soft); font-size: .875rem; } .evset { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; } .evset select { flex: 1 1 130px; min-width: 0; width: auto; max-width: 100%; } .evset input.datepick { flex: 1 1 140px; width: auto; min-width: 0; } .evset input.timepick { flex: 0 1 116px; width: auto; } .evset input[type=number] { width: 76px; }
 .weekdays { display: flex; gap: 5px; flex-wrap: wrap; } .weekdays button { width: 38px; min-height: 38px; padding: 0; border-radius: 50%; } .weekdays [aria-pressed=true] { background: var(--ink); color: var(--ground); border-color: var(--ink); } .evmore { justify-content: space-between; } .evask { display: grid; gap: 10px; } .evask h3, .evask p { margin: 0; } .evask button { min-height: 48px; }
 @media (max-width: 560px) { .eventsheet { width: 100vw; max-width: none; max-height: 92dvh; margin: auto 0 0; border: 0; border-radius: 18px 18px 0 0; } .evbody { padding-bottom: calc(24px + env(safe-area-inset-bottom)); } }
 
@@ -843,3 +843,41 @@ main:focus, main h1:focus, main h2:focus { outline: none; }
 .selbar { position: sticky; top: 0; z-index: 3; display: grid; gap: 8px; margin: 0 0 16px; padding: 10px 14px; border-radius: var(--card); background: var(--sheet); border: 1px solid var(--line); box-shadow: var(--lift); } .selbar strong { flex: 1; } .notecard { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .choosing .notecard::after { content: ""; position: absolute; inset: auto; left: auto; top: 8px; right: 8px; bottom: auto; width: 24px; height: 24px; z-index: 2; border: 2px solid var(--ink); border-radius: 50%; background: var(--sheet); display: grid; place-items: center; font: 700 .875rem/1 system-ui; color: var(--ground); } .choosing .notecard[aria-pressed=true]::after { content: "✓"; background: var(--ink); } .choosing .notecard[aria-pressed=true] { outline: 3px solid var(--act); outline-offset: 1px; }
 ::selection { background: color-mix(in srgb, var(--act) 42%, transparent); }
+
+/* The week, hour by hour. */
+.week { display: grid; gap: 6px; min-width: 0; } .wtop, .wall, .wgrid { display: grid; grid-template-columns: 38px repeat(var(--n), minmax(0, 1fr)); gap: 0 3px; }
+.whead { display: grid; justify-items: center; gap: 2px; padding: 6px 2px; min-height: 0; background: none; border-color: transparent; line-height: 1.2; } .whead span { font-size: .75rem; color: var(--soft); } .whead strong { min-width: 30px; line-height: 30px; border-radius: 15px; text-align: center; font-variant-numeric: tabular-nums; } .whead.now strong { background: var(--act); color: var(--act-ink); } .whead[aria-pressed=true] strong { box-shadow: 0 0 0 2px var(--ink); }
+.wall { grid-template-rows: repeat(var(--rows), 24px); gap: 3px; align-items: center; } .wall > .meta { grid-row: 1; grid-column: 1; font-size: .625rem; line-height: 1.1; } .wday { grid-row: 1 / -1; grid-column: var(--c); align-self: stretch; }
+.wbar { grid-row: var(--r); grid-column: var(--c) / span var(--n); z-index: 1; min-height: 0; height: 23px; line-height: 21px; padding: 0 7px; font-size: .75rem; font-weight: 600; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border-radius: 6px; }
+.whours { max-height: min(62vh, 640px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; border-radius: var(--card); background: var(--sheet); } .wgrid { position: relative; height: calc(24 * var(--hour)); } .wtimes { position: relative; } .wtimes span { position: absolute; right: 7px; top: calc(var(--at) * var(--hour)); translate: 0 -50%; font-size: .6875rem; color: var(--soft); font-variant-numeric: tabular-nums; }
+.wcol { position: relative; cursor: pointer; background: repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px var(--hour)); } .wcol.now { background-color: color-mix(in srgb, var(--act) 7%, transparent); } .wcol.held { background-color: color-mix(in srgb, var(--act) 18%, transparent); }
+.wevent { position: absolute; top: calc(var(--a) * var(--hour) + 1px); height: calc((var(--b) - var(--a)) * var(--hour) - 2px); left: calc(100% / var(--of) * var(--lane)); width: calc(100% / var(--of) - 2px); min-height: 0; padding: 3px 6px; display: block; text-align: left; white-space: normal; overflow: hidden; border-radius: 7px; font-size: .75rem; line-height: 1.25; }
+.wevent b { display: block; font-weight: 600; } .wtime { white-space: nowrap; } .wevent .wtime { font-size: .6875rem; } .wevent.slim { padding: 1px 6px; } .wevent.slim b, .wevent.slim .wtime { display: inline; margin-right: 4px; }
+.wevent, .wevent:hover, .wbar, .wbar:hover { background: color-mix(in srgb, var(--tint) 24%, var(--sheet)); border: 0; border-left: 3px solid var(--tint); color: var(--ink); } .wevent.did b, .wbar.did { text-decoration: line-through; } .outside.wevent, .outside.wbar { border-left-style: dotted; }
+.grip { position: absolute; left: 0; right: 0; bottom: 0; height: 9px; cursor: ns-resize; } .wnow { position: absolute; left: 0; right: 0; top: calc(var(--at) * var(--hour)); height: 2px; background: var(--danger); pointer-events: none; }
+.weekly .stepmonth h2 { white-space: nowrap; }
+/* Dragging. */
+.ghost { position: fixed !important; z-index: 90; margin: 0 !important; pointer-events: none !important; opacity: .92; box-shadow: 0 10px 28px rgb(0 0 0 / .28) !important; list-style: none; translate: none !important; } li.ghost { background: var(--sheet); border-radius: var(--r); } .lifted:not(.palbody) { opacity: .4; }
+.dragging, .dragging * { cursor: grabbing !important; -webkit-user-select: none !important; user-select: none !important; } .over { outline: 2px dashed var(--act) !important; outline-offset: 2px; }
+.events li, [data-id], .wevent, .wbar, .ribbon { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } .ribbon.ends { cursor: e-resize; } .handle { cursor: grab; touch-action: none; width: 34px; color: var(--soft); display: grid; place-items: center; align-self: stretch; flex: none; } [data-id]:has(.handle) { touch-action: auto; }
+/* An event in the day's list: tap it to open it, or use the pencil and the bin. */
+.events { scroll-margin-bottom: 96px; } .evdo { width: 40px; min-height: 40px; padding: 0; flex: none; display: grid; place-items: center; color: var(--soft); } .evdo svg { width: 20px; height: 20px; } .evdo:hover { color: var(--ink); } .events .withnote { max-width: 34%; min-height: 32px; padding: 0 10px; font-size: .8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.evtop strong { flex: 1; text-align: center; } .taken { display: inline-flex; align-items: center; gap: 6px; border-radius: 99px; } span.taken { background: var(--press); padding: 0 2px 0 4px; } span.taken button { background: none; border: 0; min-height: 34px; padding: 0 8px; } .askbox .evask p { margin: 0; }
+
+/* Bao, carried about and sitting on things. */
+.palbody { touch-action: none; cursor: grab; } #pal.carried { position: fixed; left: 0; top: 0; bottom: auto; translate: var(--cx) calc(var(--cy) + 34px); transition: none; clip-path: none; z-index: 60; } .carried .palbody, .carried .palbody:hover, .carried.up .palbody { translate: none; transition: none; cursor: grabbing; } .carried .legs { translate: 0 2px; }
+#pal.perched { position: absolute; left: 0; top: 0; bottom: auto; translate: var(--px) var(--py); transition: none; clip-path: none; z-index: 2; } .perched .palbody, .perched .palbody:hover, .perched.up .palbody { translate: none; scale: var(--fit, 1); transition: scale .16s ease-out, opacity .2s; transform-origin: 50% 100%; } .perched.duck .palbody { scale: calc(var(--fit, 1) * 1.12) calc(var(--fit, 1) * .5); } .perched.away .palbody { opacity: 0; pointer-events: none; } .perched.low .bubble { bottom: auto !important; top: 10px; }
+.seat { box-shadow: 0 -3px 0 var(--act) !important; }
+#pal[data-size=small] .palbody { width: 46px; height: 53px; left: -23px; } #pal[data-size=small] .palbody .bao { width: 46px; } #pal[data-size=big] .palbody { width: 88px; height: 100px; left: -44px; } #pal[data-size=big] .palbody .bao { width: 88px; } #pal[data-size=big] .bubble { bottom: 108px; }
+.doughs { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin-bottom: 12px; } .doughs button { display: grid; justify-items: center; gap: 4px; padding: 10px 6px; white-space: normal; font-size: .8125rem; line-height: 1.25; } .doughs svg { width: 52px; } .doughs [aria-pressed=true] { box-shadow: 0 0 0 2px var(--ink); }
+.sureend { display: grid; gap: 10px; margin: 8px 0 12px; } .sureend p { margin: 0; } .selbar .sureend { margin: 6px 0 0; }
+.gcal { display: grid; gap: 8px; padding-bottom: 14px; } .gcal .row { justify-content: space-between; } .gcal p { margin: 0; } .steps { margin: 0 0 12px; padding-left: 22px; display: grid; gap: 6px; line-height: 1.5; } .steps a { text-decoration: underline; }
+/* Our own calendar and clock. */
+input.picker { cursor: pointer; caret-color: transparent; } .datepick { min-width: 8em; } .timepick { width: 5.2em; } .evset .datepick { flex: 1 1 7.5em; min-width: 0; } .evset .timepick { flex: 0 0 5em; text-align: center; padding-inline: 4px; }
+.pickbox { width: min(340px, calc(100vw - 24px)); padding: 16px; border: 1px solid var(--line); border-radius: 22px; background: var(--ground); color: var(--ink); box-shadow: 0 18px 50px rgb(0 0 0 / .3); } .pickbox::backdrop { background: rgb(20 15 12 / .45); } .pickfor { margin: 0 0 8px; text-align: center; }
+.picktop { display: flex; align-items: center; gap: 4px; } .picktop .pickname { flex: 1; font-weight: 650; } .picktop > button:not(.pickname) { width: 44px; padding: 0; font-size: 1.25rem; }
+.pickdays { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin-top: 6px; } .pickdays span { text-align: center; font-size: .75rem; color: var(--soft); padding: 4px 0; } .pickdays button { min-height: 42px; padding: 0; border: 0; border-radius: 50%; background: none; font-variant-numeric: tabular-nums; } .pickdays button:hover:not(:disabled) { background: var(--press); } .pickdays .out { color: var(--soft); } .pickdays .today { box-shadow: inset 0 0 0 2px var(--act); font-weight: 650; } .pickdays [aria-pressed=true], .pickdays [aria-pressed=true]:hover:not(:disabled) { background: var(--act); color: var(--act-ink); }
+.pickmonths { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; } .pickmonths [aria-pressed=true] { background: var(--act); color: var(--act-ink); } .pickfoot { display: flex; align-items: center; gap: 8px; margin-top: 12px; } .pickfoot .gap { flex: 1; display: block; }
+.picktime { display: flex; justify-content: center; align-items: center; gap: 8px; } .pickspin { display: flex; align-items: center; } .pickhalf { min-width: 68px; min-height: 60px; font-size: 2rem; font-weight: 650; font-variant-numeric: tabular-nums; padding: 0 8px; border-radius: 14px; } .pickhalf[aria-current=true] { background: color-mix(in srgb, var(--act) 22%, var(--sheet)); box-shadow: 0 0 0 2px var(--act); } .pickarrows { display: grid; } .pickarrows button { min-height: 30px; width: 34px; padding: 0; } .colon { font-size: 2rem; font-weight: 650; }
+.pickclock { display: block; width: min(260px, 100%); margin: 12px auto 0; touch-action: none; cursor: pointer; } .pickclock .rim { fill: #d9a866; stroke: #a87437; stroke-width: 2; } .pickclock .plate { fill: var(--sheet); stroke: #a87437; stroke-width: 1.5; } .pickclock .stick { stroke: #a87437; stroke-width: 5; stroke-linecap: round; } .pickclock .bead { fill: var(--act); } .pickclock .pin { fill: #a87437; } .pickclock text { fill: var(--ink); font-size: 15px; text-anchor: middle; dominant-baseline: central; pointer-events: none; } .pickclock text.small { font-size: 12px; fill: var(--soft); } .pickclock text.on { fill: var(--act-ink); font-weight: 700; }
+@media (prefers-reduced-motion: no-preference) { .pickbox[open] { animation: pop .18s ease-out; } .carried .body { animation: dangle .5s ease-in-out infinite alternate; transform-origin: 50% 20%; } @keyframes dangle { from { rotate: -5deg; } to { rotate: 5deg; } } }

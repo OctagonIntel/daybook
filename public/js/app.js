@@ -1,5 +1,5 @@
 // The shell: calendar, year heat map, day panel, settings. Modules fill in the rest.
-import { h, svg, ui, mount, requestRender, enabled, moduleName, settings, today, addDays, addMonths, monthStart, monthEnd, weekStart, range, fmt, link, sync, waiting, signOut, set, get, act, can, toast, settle, daysBetween } from './core.js';
+import { h, svg, ui, mount, allModules, requestRender, enabled, moduleName, settings, today, addDays, addMonths, monthStart, monthEnd, weekStart, range, fmt, link, sync, waiting, signOut, set, get, act, can, toast, settle, daysBetween } from './core.js';
 import { signIn, withCode, finish, handBack } from './cloud.js';
 import { say, startReset, resetting, resetPage, takeLink, lostApp, spareForm } from './reset.js';
 import { applyLooks } from './looks.js';
@@ -9,9 +9,13 @@ import { ratingOf, levelName, stickerOn, quickRate } from './modules/rating.js';
 import { bao, sticker } from './modules/bao.js';
 import { eventsOn, isDone, planBy, openPlan, countdowns } from './modules/plans.js';
 import { long } from './plan-dates.js';
+import { reschedule } from './modules/plans.js';
+import { weekView, weekDays, weekTitle, weekSize } from './week.js';
+import { lift, dragging, dayAt, arrange } from './drag.js';
+import { refreshGoogle } from './google.js';
 import { dueOn, finishOn } from './modules/journeys.js';
 import { updatePal } from './pal.js';
-import { turnOff } from './reminders.js';
+import { turnOff, snooze } from './reminders.js';
 import './modules/meals.js';
 import './modules/goals.js';
 import './modules/food.js';
@@ -33,6 +37,8 @@ const heat = date => (has('rating') ? ratingOf(date) : 0);
 const describe = date => fmt(date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + (heat(date) ? `, ${levelName(heat(date))}` : '');
 
 function pick(date) { ui.date = date; ui.month = monthStart(date); ui.edit = null; ui.mealDate = null; requestRender(); }
+// On a phone the day's list sits under the calendar: bring what's on that day into view.
+const small = matchMedia('(max-width: 860px)'), peek = d => { if (small.matches && has('plans') && eventsOn(d).length) setTimeout(() => document.querySelector('.day .events')?.scrollIntoView({ block: 'nearest', behavior: still.matches ? 'auto' : 'smooth' }), 60); };
 const grid = month => { const a = weekStart(month); return range(a, addDays(weekStart(monthEnd(month)), 6)); };
 const weekdays = style => range(weekStart(today()), addDays(weekStart(today()), 6)).map(d => h('span', {}, fmt(d, { weekday: style })));
 
@@ -62,13 +68,13 @@ function monthGrid(month) {
       return h('button', {
         class: `cell heat${heat(d)}` + (d.slice(0, 7) !== month.slice(0, 7) ? ' out' : '') + (d === today() ? ' now' : '') + (strip ? ` strip ${strip.kind}` : ''),
         vars: { r: Math.floor(i / 7) + 1, c: (i % 7) + 1, lanes: long3.lanes[Math.floor(i / 7)] || 0 }, k: 'c' + d, tabindex: d === ui.date || (ui.date.slice(0, 7) !== month.slice(0, 7) && d === month) ? 0 : -1,
-        'aria-pressed': String(d === ui.date), 'aria-label': describe(d) + (marks.length ? `, ${marks.length} ${marks.length === 1 ? 'entry' : 'entries'}` : '') + long3.list.filter(r => i >= r.w * 7 + r.from && i <= r.w * 7 + r.to).map(r => `, ${r.p.title}`).join('') + (strip ? `, ${strip.say}` : ''), onclick: () => pick(d),
+        'aria-pressed': String(d === ui.date), 'aria-label': describe(d) + (marks.length ? `, ${marks.length} ${marks.length === 1 ? 'entry' : 'entries'}` : '') + long3.list.filter(r => i >= r.w * 7 + r.from && i <= r.w * 7 + r.to).map(r => `, ${r.p.title}`).join('') + (strip ? `, ${strip.say}` : ''), onclick: () => { pick(d); peek(d); },
       },
         h('span', { class: 'num' }, String(Number(d.slice(8))), long3.more[d] && h('small', {}, `+${long3.more[d]}`)),
-        settings().titles && h('span', { class: 'titles' }, marks.slice(0, 3).map(m => h('span', { class: m.kind + (m.done ? ' did' : '') + (m.tint ? ` tint-${m.tint}` : '') }, m.text)), marks.length > 3 && h('span', { class: 'extra' }, `+${marks.length - 3} more`)),
+        settings().titles && h('span', { class: 'titles' }, marks.slice(0, 3).map(m => h('span', { class: m.kind + (m.done ? ' did' : '') + (m.tint ? ` tint-${m.tint}` : ''), 'data-ev': m.ev, 'data-at': d }, m.text)), marks.length > 3 && h('span', { class: 'extra' }, `+${marks.length - 3} more`)),
         !settings().nostickers && stickerOn(d) && sticker(stickerOn(d)),
         !settings().nodots && h('span', { class: 'dots' + (settings().titles ? ' alsotitles' : '') }, [...new Set(marks.map(m => (m.big ? 'finish' : m.kind)).filter(k => ['plan', 'goal', 'finish'].includes(k)))].map(k => h('i', { class: k }))));
-    }), long3.list.map(r => h('span', { class: `ribbon tint-${r.p.tint || 'none'}${r.first ? ' starts' : ''}${isDone(r.p, r.p.from) ? ' did' : ''}`, 'aria-hidden': 'true', vars: { r: r.w + 1, c: r.from + 1, n: r.to - r.from + 1, row: r.row }, onclick: () => { pick(days[r.w * 7 + r.from]); openPlan(planBy(r.p.id) || r.p, r.p.from); } }, r.p.title)));
+    }), long3.list.map(r => h('span', { class: `ribbon tint-${r.p.tint || 'none'}${r.first ? ' starts' : ''}${days[r.w * 7 + r.to] === addDays(r.p.from, r.p.days - 1) ? ' ends' : ''}${isDone(r.p, r.p.from) ? ' did' : ''}`, 'aria-hidden': 'true', 'data-ev': r.p.id, 'data-at': r.p.from, vars: { r: r.w + 1, c: r.from + 1, n: r.to - r.from + 1, row: r.row }, onclick: () => { pick(days[r.w * 7 + r.from]); openPlan(planBy(r.p.id) || r.p, r.p.from); } }, r.p.title)));
 }
 function yearView() {
   const year = ui.month.slice(0, 4);
@@ -106,12 +112,22 @@ function counting() {
 // Holding a day, or dragging over several with a mouse, starts a new event for just those days.
 let held = null;
 const cellAt = (x, y) => document.elementsFromPoint(x, y).find(e => e.matches('.sheets .cell'))?.dataset.k.slice(1), ends = () => [held.from, held.to].sort();
-const paint = () => { const [a, b] = held?.on ? ends() : ['', '']; for (const c of document.querySelectorAll('.sheets .cell')) { const d = c.dataset.k.slice(1); c.classList.toggle('held', !!a && d >= a && d <= b); } };
+const paint = (a = '', b = '') => { if (held?.on) [a, b] = ends(); for (const c of document.querySelectorAll('.sheets .cell')) { const d = c.dataset.k.slice(1); c.classList.toggle('held', !!a && d >= a && d <= b); } };
 const reach = d => { if (d && d !== held.to) { held.to = d; held.on = true; paint(); } };
 function letGo() { const h0 = held; if (!held) return; clearTimeout(held.timer); const [a, b] = ends(); held = null; paint(); if (h0.on) { ui.date = a; openPlan(null, a, { days: daysBetween(a, b) + 1 }); requestRender(); } }
 addEventListener('pointerup', e => { if (e.pointerType === 'mouse') letGo(); });
+// Picking up an event in the month: drop it on another day, or pull the end of a ribbon to make it longer.
+let taken = false;
+function takeEvent(e) {
+  const { clientX: x, clientY: y } = e, under = r => { const b = r.getBoundingClientRect(); return x >= b.left && x <= b.right && y >= b.top && y <= b.bottom; };
+  const el = ui.mode === 'month' && (e.target.closest?.('.sheets [data-ev]') || [...document.querySelectorAll('.sheets .ribbon')].find(under)), p = el && planBy(el.dataset.ev); if (!p) return false;
+  const from = el.dataset.at, day = cellAt(x, y) || from, grip = el.matches('.ends') && x > el.getBoundingClientRect().right - 16, span = (p.days || 1) - 1;
+  const to = (px, py) => { const d = dayAt(px, py); return d && (grip ? (d < from ? from : d) : addDays(from, daysBetween(day, d))); };
+  lift(e, { el, ghost: !grip, move: (px, py) => { const d = to(px, py); if (d) paint(grip ? from : d, grip ? d : addDays(d, span)); else paint(); }, drop: (px, py) => { const d = to(px, py); paint(); if (d) reschedule(p.id, from, grip ? { days: daysBetween(from, d) + 1 } : { date: d }); }, cancel: () => paint() });
+  return true;
+}
 const holding = {
-  onpointerdown: e => { const d = e.pointerType === 'mouse' && e.button === 0 && has('plans') && ui.mode === 'month' && cellAt(e.clientX, e.clientY); held = d ? { from: d, to: d } : held; },
+  onpointerdown: e => { taken = has('plans') && !e.button && takeEvent(e); if (taken) return; const d = e.pointerType === 'mouse' && e.button === 0 && has('plans') && ui.mode === 'month' && cellAt(e.clientX, e.clientY); held = d ? { from: d, to: d } : held; },
   onpointermove: e => { if (held && e.pointerType === 'mouse') { if (!e.buttons) { held = null; return paint(); } reach(cellAt(e.clientX, e.clientY)); } },
   oncontextmenu: e => { if (held?.on) e.preventDefault(); },
 };
@@ -127,11 +143,12 @@ const swipe = move => ({
   ontouchstart: e => {
     clearTimeout(held?.timer); held = null;
     const t0 = e.touches[0], d0 = e.touches.length === 1 && has('plans') && ui.mode === 'month' && cellAt(t0.clientX, t0.clientY);
-    if (d0) held = { from: d0, to: d0, x: t0.clientX, y: t0.clientY, timer: setTimeout(() => { if (!held || hand?.on) return; hand = null; held.on = true; paint(); navigator.vibrate?.(15); }, 420) };
-    const area = e.touches.length === 1 && !hand?.busy && e.target.closest('.month, .year');
+    if (d0 && !taken) held = { from: d0, to: d0, x: t0.clientX, y: t0.clientY, timer: setTimeout(() => { if (!held || hand?.on) return; hand = null; held.on = true; paint(); navigator.vibrate?.(15); }, 420) };
+    const area = e.touches.length === 1 && !hand?.busy && e.target.closest('.month, .year, .week');
     hand = area ? { x: e.touches[0].clientX, y: e.touches[0].clientY, at: e.timeStamp, box: area.closest('.sheets'), width: area.offsetWidth, dx: 0 } : hand?.busy ? hand : null;
   },
   ontouchmove: e => {
+    if (dragging()) { hand = null; return; }
     if (held?.on) { e.preventDefault(); e.stopPropagation(); return reach(cellAt(e.touches[0].clientX, e.touches[0].clientY)); }
     if (held && Math.hypot(e.touches[0].clientX - held.x, e.touches[0].clientY - held.y) > 8) { clearTimeout(held.timer); held = null; }
     if (!hand || hand.busy) return;
@@ -158,24 +175,26 @@ const swipe = move => ({
   ontouchcancel: () => { clearTimeout(held?.timer); held = null; paint(); if (!hand || hand.busy) return; hand.next?.remove(); hand.box?.classList.remove('sliding'); if (hand.box) hand.box.style.transform = ''; hand = null; },
 });
 function calendarPage() {
-  const year = ui.mode === 'year';
-  const move = n => { ui.month = addMonths(ui.month, year ? n * 12 : n); requestRender(); };
-  return h('div', { class: 'calendar' },
+  if (!has('plans') && ui.mode === 'week') ui.mode = 'month';
+  const year = ui.mode === 'year', week = ui.mode === 'week', days = week && weekDays();
+  const move = n => { if (week) { const d = addDays(weekSize() === 3 ? days[0] : ui.date, n * weekSize()); ui.threefrom = weekSize() === 3 ? d : ''; return pick(d); } ui.month = addMonths(ui.month, year ? n * 12 : n); requestRender(); };
+  const modes = [has('plans') && ['week', weekSize() === 3 ? '3 days' : 'Week'], ['month', 'Month'], ['year', 'Year']].filter(Boolean), what = year ? 'year' : week ? (weekSize() === 3 ? 'three days' : 'week') : 'month';
+  return h('div', { class: 'calendar' + (week ? ' weekly' : '') },
     h('div', { class: 'board', ...swipe(move), ...holding },
-      can('chat.view') && act('chat.quick'),
+      !week && can('chat.view') && act('chat.quick'),
       h('div', { class: 'bar' },
         h('div', { class: 'stepmonth' },
-          h('button', { class: 'quiet', 'aria-label': year ? 'Previous year' : 'Previous month', onclick: () => move(-1) }, '‹'),
-          h('h2', {}, year ? ui.month.slice(0, 4) : fmt(ui.month, { month: 'long', year: 'numeric' })),
-          h('button', { class: 'quiet', 'aria-label': year ? 'Next year' : 'Next month', onclick: () => move(1) }, '›')),
-        h('div', { class: 'switch', role: 'group', 'aria-label': 'Calendar view' }, [['month', 'Month'], ['year', 'Year']].map(([m, l]) => h('button', { 'aria-pressed': String(ui.mode === m), onclick: () => { ui.mode = m; requestRender(); } }, l)))),
-      year ? yearView() : monthView(),
-      h('div', { class: 'legend' }, has('rating') && h('span', { 'aria-hidden': 'true' }, levelName(1), h('span', { class: 'scalebar' }, [1, 2, 3, 4, 5].map(n => h('i', { class: `heat${n}` }))), levelName(5)),
-        (ui.date !== today() || ui.month !== monthStart(today())) && h('button', { class: 'gotoday', onclick: () => pick(today()) }, 'Today'))),
+          h('button', { class: 'quiet', 'aria-label': `Previous ${what}`, onclick: () => move(-1) }, '‹'),
+          h('h2', {}, year ? ui.month.slice(0, 4) : week ? weekTitle() : fmt(ui.month, { month: 'long', year: 'numeric' })),
+          h('button', { class: 'quiet', 'aria-label': `Next ${what}`, onclick: () => move(1) }, '›')),
+        h('div', { class: 'switch', role: 'group', 'aria-label': 'Calendar view' }, modes.map(([m, l]) => h('button', { 'aria-pressed': String(ui.mode === m), onclick: () => { ui.mode = m; if (m === 'week') ui.threefrom = ''; else ui.month = monthStart(ui.date); try { localStorage.setItem('daybook-view', m === 'week' ? 'week' : 'month'); } catch { /* blocked */ } requestRender(); } }, l)))),
+      year ? yearView() : week ? weekView(pick) : monthView(),
+      h('div', { class: 'legend' }, !week && has('rating') && h('span', { 'aria-hidden': 'true' }, levelName(1), h('span', { class: 'scalebar' }, [1, 2, 3, 4, 5].map(n => h('i', { class: `heat${n}` }))), levelName(5)),
+        (week ? !days.includes(today()) : ui.date !== today() || ui.month !== monthStart(today())) && h('button', { class: 'gotoday', onclick: () => { ui.threefrom = ''; pick(today()); } }, 'Today'))),
     h('aside', { class: 'day', 'aria-label': 'Selected day' },
       h('header', { class: 'dayhead' }, h('div', {}, h('p', { class: 'meta' }, ui.date === today() ? 'Today' : fmt(ui.date, { year: 'numeric' })), h('h2', {}, fmt(ui.date, { weekday: 'long', day: 'numeric', month: 'long' }))), has('plans') && h('button', { class: 'primary', k: 'newevent', onclick: () => openPlan(null, ui.date) }, '+ Event')),
-      enabled().filter(m => m.day).sort((a, b) => !!b.open - !!a.open || (ui.date > today() ? (b.id === 'plans') - (a.id === 'plans') : 0)).map(section)),
-    !year && h('div', { class: 'beneath' }, counting(), can('memory.card') && act('memory.card'), comingUp()));
+      enabled().filter(m => m.day).sort((a, b) => !!b.open - !!a.open || (ui.date > today() || week || (has('plans') && eventsOn(ui.date).length) ? (b.id === 'plans') - (a.id === 'plans') : 0)).map(section)),
+    !year && !week && h('div', { class: 'beneath' }, counting(), can('memory.card') && act('memory.card'), comingUp()));
 }
 
 async function leave() { ui.leaving = ui.sparing = false; ui.setpage = ''; ui.view = 'calendar'; ui.chat = null; ui.sharecode = ui.sharedopen = ui.sharesaid = ui.noteopen = ''; await turnOff(); await signOut(); }
@@ -234,6 +253,7 @@ function icon(id) {
   return svg('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, svg('path', { d: ICONS[id] }));
 }
 
+try { if (localStorage.getItem('daybook-view') === 'week') ui.mode = 'week'; } catch { /* blocked */ }
 let placed = false;
 addEventListener('popstate', e => { document.querySelector('dialog[open]')?.close(); ui.view = e.state?.view || 'calendar'; ui.noteopen = ui.sharedopen = ui.setpage = ''; if (e.state?.open) ui[{ notes: 'noteopen', settings: 'setpage' }[ui.view] || 'sharedopen'] = e.state.open; ui.edit = null; requestRender(); scrollTo(0, 0); });
 
@@ -259,7 +279,7 @@ function app() {
   const tab = (id, name, extra = '', news) => h('button', { class: extra, 'aria-current': here === id ? 'page' : null, onclick: () => open(id) }, icon(id), h('span', {}, name), dot(news));
   const n = waiting(), menu = views.filter(m => !m.corner), rest = menu.slice(3);
   const status = { online: n ? 'Saving…' : '', offline: n ? `Offline. ${n} ${n === 1 ? 'change' : 'changes'} saved here` : 'Offline', error: link.error }[link.state] ?? 'Warming the pot…';
-  const more = () => h('div', { class: 'page' }, h('div', { class: 'bar' }, h('h2', {}, 'More')), h('div', { class: 'moregrid' }, rest.map(m => h('button', { onclick: () => open(m.id) }, icon(m.id), h('strong', {}, moduleName(m)), h('span', { class: 'meta' }, m.about), dot(fresh(m)))), h('button', { onclick: () => open('settings') }, icon('settings'), h('strong', {}, 'Settings'), h('span', { class: 'meta' }, 'Paint, paper, names and the quiet machinery.'))));
+  const more = () => h('div', { class: 'page' }, h('div', { class: 'bar' }, h('h2', {}, 'More')), h('div', { class: 'moregrid' }, rest.map(m => h('button', { k: 'more' + m.id, 'data-id': m.id, onpointerdown: e => arrange(e, e.currentTarget, { done: ids => set('settings', { type: 'settings', order: [...menu.slice(0, 3).map(x => x.id), ...ids, ...allModules().map(x => x.id).filter(x => !menu.some(y => y.id === x))] }) }), onclick: () => open(m.id) }, icon(m.id), h('strong', {}, moduleName(m)), h('span', { class: 'meta' }, m.about), dot(fresh(m)))), h('button', { onclick: () => open('settings') }, icon('settings'), h('strong', {}, 'Settings'), h('span', { class: 'meta' }, 'Paint, paper, names and the quiet machinery.'))), rest.length > 1 && h('p', { class: 'meta' }, 'Hold one and drag it to put it somewhere else.'));
   return h('div', { class: 'shell' },
     h('button', { class: 'skip', onclick: () => { const m = document.querySelector('main'); m.tabIndex = -1; m.focus(); } }, 'Skip to the page'),
     h('header', { class: 'top' }, h('h1', {}, title), h('nav', { 'aria-label': 'Main' }, tab('calendar', 'Calendar'), menu.map((m, i) => tab(m.id, moduleName(m), i > 2 ? 'wideonly' : '', fresh(m))), h('button', { class: 'phoneonly', 'aria-current': here === 'more' || here === 'settings' || rest.some(m => m.id === here) ? 'page' : null, onclick: () => open('more') }, icon('more'), h('span', {}, 'More'), dot(rest.some(fresh)))),
@@ -269,7 +289,7 @@ function app() {
 
 // Another site must not be able to show Little Dumpling inside its own page and trick you into tapping things.
 if (window.top === window.self) mount(document.getElementById('app'), app); else document.getElementById('app').textContent = 'Open Little Dumpling in its own tab.';
-sync();
+sync().then(() => refreshGoogle());
 // Roll over to the new day if the app was left open overnight.
 let day = today();
 setInterval(() => { if (today() !== day) { if (ui.date === day) pick(today()); day = today(); requestRender(); } }, 30000);
@@ -293,9 +313,11 @@ async function doTapped(tries = 0) {
   const box = await caches.open('daybook-app'), note = await box.match('tapped');
   if (!note) return;
   await box.delete('tapped');
-  const { act: what, tag, at } = await note.json(), [kind, ...rest] = tag.split(':'), date = rest.at(-1);
+  const all = await note.json(), { act: what, tag, at } = all, [kind, ...rest] = tag.split(':'), date = rest.at(-1);
   if (Date.now() - at > 6e5) return;
-  if (kind === 'plan' && what === 'done') {
+  if (what === 'later') snooze(all);
+  else if (kind === 'note') { if (can('notes.open') && get(rest.join(':'))) act('notes.open', rest.join(':')); }
+  else if (kind === 'plan' && what === 'done') {
     const id = rest.slice(0, -1).join(':'), plan = planBy(id), done = `done:${id}:${date}`;
     if (plan) { set(done, { type: 'done', on: true }); toast(`Ticked “${plan.title}”`, () => set(done, { on: false })); }
   } else if (kind === 'shared') { if (ui.view === 'shared' && date !== 'link') { ui.sharedopen = date; requestRender(); } }

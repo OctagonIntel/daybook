@@ -119,6 +119,13 @@ async function rest(path, body) {
   }
 }
 export const remind = (name, body) => rest('rpc/reminder_' + name, body);
+// Fetches a Google calendar through its private link. The server does the asking, because Google doesn't let a page do it.
+export async function googleFeed(link) {
+  const go = async t => fetch(base + '/functions/v1/google', { method: 'POST', headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify({ link }), cache: 'no-store' });
+  let t = await token(), res = await go(t); if (res.status === 401) res = await go(await token(t));
+  const text = await res.text(); if (res.ok) return text;
+  let said = ''; try { said = JSON.parse(text).message || ''; } catch { /* not ours */ } throw Object.assign(new Error(said || `Error ${res.status}`), { status: res.status });
+}
 export const account = (name, body = {}) => rest('rpc/account_' + name, body);
 export const share = (name, body) => rest('rpc/share_' + name, body);
 export const push = ops => rest('rpc/apply_ops', { ops });
