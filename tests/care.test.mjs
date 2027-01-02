@@ -21,9 +21,9 @@ test('a medicine reminder never says what it is for, and a taken one stays quiet
   assert.equal(schedule({ ...at, saved: {} }).filter(n => n.id.startsWith('meds')).length, 0);
 });
 test('a shared plan from someone else is only taken when it is well formed', () => {
-  const p = { date: '2027-02-28', time: '19:30', repeat: 'weekly', skip: ['2027-03-07'] }; assert.deepEqual(readPlan(writePlan(p)), p);
+  const p = { date: '2027-02-28', time: '19:30', repeat: 'weekly', skip: ['2027-03-07'] }, plain = { end: '', days: 1, every: 1, on: [], nth: false, stop: '', times: 0 }; assert.deepEqual(readPlan(writePlan(p)), { ...plain, ...p });
   for (const bad of ['', 'x', 'null', '[]', '{"date":"2027-02-30"}', '{"date":"2027-13-01"}', '{"date":5}']) assert.equal(readPlan(bad), null, bad);
-  assert.deepEqual(readPlan('{"date":"2027-01-01","time":"99:99","repeat":"constructor","skip":["x",4,"2027-01-02"]}'), { date: '2027-01-01', time: '', repeat: '', skip: ['2027-01-02'] });
+  assert.deepEqual(readPlan('{"date":"2027-01-01","time":"99:99","repeat":"constructor","skip":["x",4,"2027-01-02"]}'), { ...plain, date: '2027-01-01', time: '', repeat: '', skip: [] }); // nothing to skip when it doesn't come round
 });
 test('a copy with a password opens only with that password, and only unchanged', async () => {
   const text = JSON.stringify({ records: [{ id: 'a', type: 'plan', title: 'Dentist – é' }] }), file = await lockCopy(text, 'long enough');

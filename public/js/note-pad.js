@@ -26,8 +26,8 @@ const SIZES = [['x', 'Small'], ['y', 'Large'], ['z', 'Huge']], HANDS = [['r', 'R
 const cap = x => x[0].toUpperCase() + x.slice(1), list = k => Object.fromEntries(doc.LOOKS[k].filter(Boolean).map(x => [x, cap(x)]));
 const NAMES = {
   paper: ['Paper', { '': 'Plain', ...list('paper') }], lines: ['Lines', { '': 'None', ...list('lines') }], edge: ['Edge', { '': 'None', tape: 'Tape', stitch: 'Stitched', washi: 'Washi', frame: 'Framed', fold: 'Folded' }],
-  font: ['Lettering', { '': 'App’s own', rounded: 'Round', serif: 'Book', mono: 'Typed', hand: 'By hand', script: 'Script', poster: 'Poster', news: 'Newspaper' }], size: ['Size', { small: 'S', '': 'M', large: 'L', huge: 'XL' }], gap: ['Space between lines', { snug: 'Snug', '': 'Normal', airy: 'Airy' }],
-  box: ['Its box on the Notes page', { '': 'Small', wide: 'Wide', tall: 'Tall', big: 'Big' }],
+  font: ['Lettering', { '': 'App’s own', rounded: 'Round', serif: 'Book', mono: 'Typed', hand: 'By hand', script: 'Script', poster: 'Poster', news: 'Newspaper' }], size: ['Size', { small: 'S', '': 'M', large: 'L', huge: 'XL' }], gap: ['Spacing', { snug: 'Snug', '': 'Normal', airy: 'Airy' }],
+  box: ['Its box', { '': 'Small', wide: 'Wide', tall: 'Tall', big: 'Big' }],
 };
 
 let now = null; // the pad in use
@@ -103,6 +103,13 @@ function make(key, text, opts) {
   }
   const pending = () => { const s = getSelection(), p = s.isCollapsed && page.contains(s.anchorNode) && s.anchorNode.parentElement; return p && p.dataset.f !== undefined && p.textContent.replace(Z, '') === '' ? p.dataset.f : undefined; };
   const kind = t => { const { from, to } = where(); apply(doc.setKind(d, from.l, to.l, t), from, to); };
+  // Back to plain writing: what's chosen, or the whole line the cursor is on.
+  function normal() {
+    const { from, to } = where(), none = from.l === to.l && from.c === to.c, loose = pending() !== undefined, a = none ? { l: from.l, c: 0 } : from, b = none ? { l: from.l, c: Infinity } : to;
+    const next = doc.plainMarks(doc.align(doc.setKind(d, from.l, to.l, 'p'), from.l, to.l, ''), a, b);
+    if (next !== d) return apply(next, from, to); if (loose) { draw(); choose(from, to); show(); }
+  }
+  function bare() { const { box } = d.look; remember(d, where(), true); d = { ...d, look: box ? { box } : {} }; sheet.className = lookClass(d.look); tell(); }
   const look = (k, v) => { const sel = where(); remember(d, sel, true); d = { ...d, look: { ...d.look, [k]: v } }; if (!v) delete d.look[k]; sheet.className = lookClass(d.look); tell(); };
   const align = way => { const { from, to } = where(); apply(doc.align(d, from.l, to.l, way), from, to); };
   // ---------- pictures, tables and dividers ----------
@@ -149,7 +156,7 @@ function make(key, text, opts) {
     if (r) { remember(d, last, true); d = r.d; draw(); choose(r.at); } else if (messy()) { draw(); choose(at); }
     tell();
   }
-  page.addEventListener('input', e => { if (inBlock(e)) return; if (!composing && !e.isComposing) typed(e); else empty(); });
+  page.addEventListener('input', e => { if (inBlock(e)) return; if (panel) open(''); if (!composing && !e.isComposing) typed(e); else empty(); });
   page.addEventListener('compositionstart', e => { if (inBlock(e)) return; composing = true; page.classList.remove('empty'); });
   page.addEventListener('compositionend', e => { if (inBlock(e)) return; composing = false; typed(); });
   page.addEventListener('paste', e => { if (inBlock(e)) return; e.preventDefault(); if (me.opts.pics && e.clipboardData.files.length) return void addFiles(e.clipboardData.files); const text = e.clipboardData.getData('text/plain'); if (!text) return; const { from, to } = where(), r = doc.insert(d, from, to, doc.fromText(text)); apply(r.d, r.at); seen(r.at); });
@@ -165,7 +172,7 @@ function make(key, text, opts) {
   // The box itself is at the start of the line. Tapping it ticks, without bringing up the keyboard.
   const boxed = e => { const el = e.target.closest?.('.ln'), r = el && 'kx'.includes(el.dataset.t) && el.getBoundingClientRect(); return r && e.clientX - r.left < 34 ? [...page.childNodes].indexOf(el) : -1; };
   page.addEventListener('mousedown', e => { if (boxed(e) >= 0) e.preventDefault(); });
-  page.addEventListener('click', e => { const i = boxed(e); if (i >= 0) { e.preventDefault(); tickAt(i); } });
+  page.addEventListener('click', e => { const i = boxed(e); if (i >= 0) { e.preventDefault(); tickAt(i); } if (panel && panel !== 'block' && getSelection().isCollapsed) open(''); });
 
 
   // ---------- the tools ----------
@@ -173,10 +180,10 @@ function make(key, text, opts) {
   const tool = (name, face, run, more = {}) => h('button', { type: 'button', 'aria-label': name, title: name, onmousedown: stay, onclick: run, ...more }, face);
   const B = {
     k: tool('Tick boxes', pic('tickbox'), () => kind('k')), b: tool('Bold', h('b', {}, 'B'), () => mark('b')), i: tool('Italic', h('i', {}, 'I'), () => mark('i')), A: tool('Highlight', pic('pen'), () => mark([...flags()].find(m => 'ABCDEF'.includes(m)) || 'A')),
-    add: tool('Add a picture, drawing or table', pic('add'), () => open('add'), { class: 'plus' }), words: tool('Headings, lists and colours', 'Aa', () => open('words')), paper: tool('Paper and lettering', pic('paper'), () => open('paper')), undo: tool('Undo', pic('undo'), () => step(true)), redo: tool('Redo', pic('redo'), () => step(false)),
+    add: tool('Add a picture, drawing or table', pic('add'), () => open('add'), { class: 'plus' }), words: tool('Headings, lettering and colours', 'Aa', () => open('words')), paper: tool('Paper and lettering', pic('paper'), () => open('paper')), undo: tool('Undo', pic('undo'), () => step(true)), redo: tool('Redo', pic('redo'), () => step(false)),
   };
   const drawer = h('div', { class: 'drawer', hidden: true }), flags = () => pending() ?? doc.marksAt(d, last.from, last.to);
-  const group = (name, kids) => h('div', { class: 'toolset', role: 'group', 'aria-label': name }, h('span', { class: 'meta' }, name), h('div', { class: 'chips' }, kids));
+  const group = (name, kids) => h('div', { class: 'toolset', role: 'group', 'aria-label': name }, h('div', { class: 'chips' }, kids));
   function open(name) { panel = panel === name ? '' : name; if (panel !== 'block') picked = null; fill(); show(); }
   const press = (label, k, v, run, cls) => h('button', { type: 'button', class: cls, 'data-is': `${k}:${v}`, 'aria-label': cls ? label : null, title: cls ? label : null, onmousedown: stay, onclick: run }, cls && !cls.startsWith('font-') ? '' : label);
   const way = (label, v, p) => h('button', { type: 'button', class: 'pic', 'data-is': `a:${v}`, 'aria-label': label, title: label, onmousedown: stay, onclick: () => align(v) }, pic(p));
@@ -184,15 +191,23 @@ function make(key, text, opts) {
   const PANELS = {
     add: () => [group('Put in', [me.opts.pics && plain('Picture', () => { const i = h('input', { type: 'file', accept: 'image/*', multiple: true }); i.addEventListener('change', () => addFiles(i.files)); i.click(); }), me.opts.pics && plain('Drawing', async () => addPic(await me.opts.pics.draw())), plain('Table', () => put(doc.newTable())), plain('Line', () => put(doc.block('r', { way: 'line' }))), plain('Dots', () => put(doc.block('r', { way: 'dots' }))), plain('Wave', () => put(doc.block('r', { way: 'wave' })))]),
       me.opts.pics?.mine().length > 0 && group('From your own drawings', me.opts.pics.mine().map(x => h('button', { type: 'button', class: 'mine', 'aria-label': x.name, title: x.name, onmousedown: stay, onclick: () => addPic(me.opts.pics.copy(x)) }, x.face())))],
-    words: () => [group('Line', [...Object.entries(doc.KINDS).filter(([t]) => !'pkx'.includes(t)).map(([t, l]) => press(l, 't', t, () => kind(t))), way('To the left', '', 'left'), way('In the middle', 'c', 'mid'), way('To the right', 'r', 'right')]),
-      me.opts.plan && group('Make this line a plan', [h('input', { type: 'date', 'aria-label': 'Day for the plan', value: me.opts.day || '', onchange: e => { const l = d.lines[last.from.l]; if (e.target.value) me.opts.plan(doc.wordsOf(l || doc.line()).trim(), e.target.value); } })]),
+    words: () => [group('Style', [...Object.entries(doc.KINDS).filter(([t]) => !'pkx'.includes(t)).map(([t, l]) => press(l, 't', t, () => kind(t))), way('To the left', '', 'left'), way('In the middle', 'c', 'mid'), way('To the right', 'r', 'right')]),
       group('Letters', [...SIZES.map(([m, l]) => press(l, 'f', m, () => mark(m))), ...HANDS.map(([m, l, f]) => press(l, 'f', m, () => mark(m), 'font-' + f)), press('Underline', 'f', 'u', () => mark('u')), press('Struck', 'f', 's', () => mark('s'))]),
-      group('Ink', INKS.map(([m, l]) => press(l, 'f', m, () => mark(m), `blob ink${m}`))), group('Highlighter', [...PENS.map(([m, l]) => press(l, 'f', m, () => mark(m), `blob pen${m}`)), plain('Clear styling', () => { const { from, to } = where(); apply(doc.plainMarks(d, from, to), from, to); })])],
+      group('Ink', INKS.map(([m, l]) => press(l, 'f', m, () => mark(m), `blob ink${m}`))), group('Highlighter', PENS.map(([m, l]) => press(l, 'f', m, () => mark(m), `blob pen${m}`))),
+      me.opts.plan && group('Plan it', [h('span', { class: 'meta' }, 'Put this line on'), h('input', { type: 'date', 'aria-label': 'Day for the plan', value: me.opts.day || '', onchange: e => { const l = d.lines[last.from.l]; if (e.target.value) me.opts.plan(doc.wordsOf(l || doc.line()).trim(), e.target.value); } })])],
     paper: () => Object.entries(NAMES).filter(([k]) => k !== 'box' || me.opts.pics).map(([k, [name, o]]) => group(name, Object.entries(o).map(([v, l]) => press(l, k, v, () => look(k, v), k === 'paper' ? `blob sheet-${v || 'plain'}` : k === 'font' && v ? `font-${v}` : undefined)))),
-    block: () => (picked && d.lines[picked.i] && doc.isBlock(d.lines[picked.i]) ? blockTools(d.lines[picked.i], picked.cell, { group, plain, set: x => alter(picked.i, x, picked.cell), shape: what => alter(picked.i, doc.reshape(d.lines[picked.i].x, what, picked.cell), picked.cell), shift, drop: takeOut, done: () => open('block'), redraw: async id => { const i = picked.i, got = await me.opts.pics.draw(id); if (got && got !== id) alter(i, { id: got }); else if (got) page.childNodes[i]?.replaceWith(blockEl(d.lines[i], hands)); }, isDrawing: id => me.opts.pics?.get(id)?.strokes }) : []),
+    block: () => (picked && d.lines[picked.i] && doc.isBlock(d.lines[picked.i]) ? blockTools(d.lines[picked.i], picked.cell, { group, plain, set: x => alter(picked.i, x, picked.cell), shape: what => alter(picked.i, doc.reshape(d.lines[picked.i].x, what, picked.cell), picked.cell), shift, redraw: async id => { const i = picked.i, got = await me.opts.pics.draw(id); if (got && got !== id) alter(i, { id: got }); else if (got) page.childNodes[i]?.replaceWith(blockEl(d.lines[i], hands)); }, isDrawing: id => me.opts.pics?.get(id)?.strokes }) : []),
   };
+  // One slim strip, whatever the tool: a tab for each kind of choice, a way back to plain, and one line of choices to slide along.
+  const tabs = {}, BACK = { words: ['Normal', 'Back to plain text', normal], paper: ['Plain', 'Back to a plain page', bare], block: ['Take it out', 'Take it out of the note', takeOut] };
   function fill() {
-    const kids = (PANELS[panel]?.() || []).flat().filter(Boolean); drawer.hidden = !kids.length; drawer.replaceChildren(...kids); const slim = panel === 'block' && d.lines[picked?.i]?.t === 't', along = slim && drawer.classList.contains('slim') ? drawer.scrollLeft : 0; drawer.classList.toggle('slim', slim); drawer.scrollTop = 0; drawer.scrollLeft = along;
+    const sets = (PANELS[panel]?.() || []).flat().filter(Boolean), names = sets.map(s => s.getAttribute('aria-label')), short = n => n.split(',')[0], at = Math.max(0, names.map(short).indexOf(tabs[panel])), one = sets[at], old = drawer.querySelector('.toolset'), along = old && one && old.dataset.of === panel + short(names[at]) ? old.scrollLeft : 0, side = drawer.querySelector('.tabs')?.scrollLeft || 0;
+    drawer.hidden = !one; drawer.replaceChildren(); if (one) {
+      one.dataset.of = panel + short(names[at]); const back = BACK[panel];
+      drawer.append(h('div', { class: 'drawertop' }, h('div', { class: 'tabs', role: 'group', 'aria-label': 'Kind of choice' }, names.map((n, i) => h('button', { type: 'button', 'aria-pressed': String(i === at), onmousedown: stay, onclick: () => { tabs[panel] = short(n); fill(); show(); } }, short(n)))),
+        back && h('button', { type: 'button', class: 'backto', title: back[1], onmousedown: stay, onclick: back[2] }, back[0]), h('button', { type: 'button', class: 'shut', 'aria-label': 'Close these tools', title: 'Close', onmousedown: stay, onclick: () => open('') }, '×')), one);
+      one.scrollLeft = along; drawer.querySelector('.tabs').scrollLeft = side;
+    }
     page.childNodes.forEach((el, i) => el.classList?.toggle('picked', picked?.i === i));
   }
   function show() {

@@ -28,8 +28,8 @@ Works on your phone and computer, online or off.
 
 | | |
 |---|---|
-| 📅 **Calendar** | One tap gives a day its colour. Plans, sleep, medicine and symptoms sit underneath. |
-| 📝 **Notes** | Pictures, drawings, tables and tick boxes on your choice of paper and lettering. Put a note on a day and it shows up in the calendar. |
+| 📅 **Calendar** | One tap gives a day its colour. Events can repeat any way you like, last for days and count down; hold and drag over the calendar to make one. Sleep, medicine and symptoms sit underneath. |
+| 📝 **Notes** | Pictures, drawings, tables and tick boxes on your choice of paper and lettering, kept in folders. Put a note on a day and it shows up in the calendar. |
 | 🎯 **Goals** | The long road with its stops marked, and small targets that count themselves. |
 | 🍜 **Food and meals** | A weekly menu, a meal library, what’s in the cupboard and what to buy. |
 | 📖 **Study and training** | A study clock with company, and a log for anything from a walk to a proper sweat. |
