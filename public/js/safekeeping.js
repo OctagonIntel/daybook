@@ -53,8 +53,8 @@ export function compare(records, now) {
   return { add, change };
 }
 
-const KINDS = { plan: 'Plan', note: 'Note', journey: 'Goal', goal: 'Target', step: 'Goal step', recipe: 'Recipe', drawing: 'Drawing', food: 'Food', workout: 'Training', study: 'Study' };
-const nameOf = r => (r.type === 'note' ? (r.title || r.body) && nameNote(r) : '') || r.title || r.name || (r.type === 'workout' && r.kind) || (r.type === 'study' && r.minutes ? `${r.minutes} minutes` : '');
+const KINDS = { plan: 'Plan', note: 'Note', pic: 'Picture', journey: 'Goal', goal: 'Target', step: 'Goal step', recipe: 'Recipe', drawing: 'Drawing', food: 'Food', workout: 'Training', study: 'Study' };
+const nameOf = r => (r.type === 'note' ? (r.title || r.body) && nameNote(r) : '') || (r.type === 'pic' && r.data ? (r.strokes ? 'A drawing from a note' : 'A picture from a note') : '') || r.title || r.name || (r.type === 'workout' && r.kind) || (r.type === 'study' && r.minutes ? `${r.minutes} minutes` : '');
 // Deleted things, newest first. What went together (a goal and its steps) comes back together.
 export function bin(records) {
   const groups = new Map();

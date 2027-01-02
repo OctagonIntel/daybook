@@ -1,12 +1,11 @@
-// Settings: looks, menu, calendar, modules, privacy, data and account.
-import { h, ui, settings, set, allModules, enabled, isOn, moduleName, counting, waiting, exportData, today, toast, settle, requestRender } from './core.js';
+// Settings: a front page with a card for each subject, and a page behind every card. The account has its own file, account.js.
+import { h, ui, settings, set, allModules, enabled, isOn, moduleName, counting, svg, requestRender } from './core.js';
 import { THEMES, theme, safeOwn, paper, isDark } from './looks.js';
 import { heatOf } from './blend.js';
 import { reminderSettings } from './reminders.js';
-import { user, signOutOthers } from './cloud.js';
-import { things } from './sharing.js';
-import { lockCopy } from './safekeeping.js';
-import { restoreRow, binPage } from './bin.js';
+import { user } from './cloud.js';
+import { mine } from './sharing.js';
+import { accountPage } from './account.js';
 import { LEVELS } from './modules/rating.js';
 import { bao, baoName } from './modules/bao.js';
 
@@ -14,7 +13,7 @@ const save = patch => set('settings', { type: 'settings', ...patch });
 const choice = (label, name, options, fallback, about) => { const now = settings()[name] || fallback; return h('div', { class: 'setting' }, h('div', {}, h('span', {}, label), about && h('span', { class: 'meta' }, about)), h('div', { class: 'switch', role: 'group', 'aria-label': label }, options.map(([v, l]) => h('button', { 'aria-pressed': String(now === v), onclick: () => save({ [name]: v }) }, l)))); };
 const toggle = (label, on, change, about) => { const b = h('input', { type: 'checkbox', k: 'set' + label, onchange: e => change(e.target.checked) }); b.checked = on; return h('label', { class: 'setting' }, h('div', {}, h('span', {}, label), about && h('span', { class: 'meta' }, about)), b); };
 const field = (label, name, attrs, about, number) => h('label', { class: 'setting' }, h('div', {}, h('span', {}, label), about && h('span', { class: 'meta' }, about)), h('input', { k: 'set' + name, value: settings()[name] || '', ...attrs, onchange: e => save({ [name]: number ? Number(e.target.value) || 0 : e.target.value.trim() }) }));
-const group = (id, title, about, body) => h('details', { class: 'group', open: !!ui.open['set' + id], ontoggle: e => { if (!!ui.open['set' + id] !== e.target.open) { ui.open['set' + id] = e.target.open; } } }, h('summary', {}, h('span', {}, title), h('span', { class: 'meta' }, about)), h('div', { class: 'groupbody' }, body()));
+const card = (title, ...kids) => h('section', { class: 'card' }, title && h('h3', {}, title), kids);
 
 // A tiny calendar in the theme's own colours.
 const preview = t => { const p = paper(t, isDark()), heat = heatOf(t, isDark()); return h('span', { class: 'mock', 'aria-hidden': 'true', vars: { ground: p.ground, sheet: p.sheet, act: p.act, press: p.press } }, h('span', {}, [0, 2, 3, 4, 1, 3, 5, 4, 0, 3].map(n => h('i', n ? { vars: { c: heat[n - 1] } } : {}))), h('b')); };
@@ -25,16 +24,16 @@ function looks() {
   const hue = h('input', { type: 'range', min: 0, max: 359, k: 'ownhue', value: own.hue, 'aria-label': 'Background colour', onchange: e => mine({ hue: Number(e.target.value), tint: own.tint || 0.018 }) });
   const tint = h('input', { type: 'range', min: 0, max: 50, k: 'owntint', value: Math.round(own.tint * 1000), 'aria-label': 'Background strength', onchange: e => mine({ tint: Number(e.target.value) / 1000 }) });
   return [
-    choice('Light or dark', 'mode', [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], 'auto'), h('p', { class: 'meta' }, 'Auto follows your device.'),
-    h('div', { class: 'themes' }, [...Object.entries(THEMES), ...(settings().own ? [['own', { ...THEMES.ember, ...safeOwn(settings().own, THEMES.ember), name: 'Your own', about: '' }]] : [])].map(([id, t]) => h('button', { 'aria-pressed': String(now === id), onclick: () => save({ theme: id }) }, preview(t), h('span', { class: 'themename' }, t.name), h('span', { class: 'meta' }, t.about || 'Mixed by you')))),
-    choice('Text size', 'size', [['small', 'S'], ['normal', 'M'], ['large', 'L'], ['huge', 'XL']], 'normal'),
+    card('Colours', choice('Light or dark', 'mode', [['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], 'auto', 'Auto follows your device.'),
+    h('div', { class: 'themes' }, [...Object.entries(THEMES), ...(settings().own ? [['own', { ...THEMES.ember, ...safeOwn(settings().own, THEMES.ember), name: 'Your own', about: '' }]] : [])].map(([id, t]) => h('button', { 'aria-pressed': String(now === id), onclick: () => save({ theme: id }) }, preview(t), h('span', { class: 'themename' }, t.name), h('span', { class: 'meta' }, t.about || 'Mixed by you'))))),
+    card('Letters and shapes', choice('Text size', 'size', [['small', 'S'], ['normal', 'M'], ['large', 'L'], ['huge', 'XL']], 'normal'),
     choice('Spacing', 'space', [['tight', 'Tight'], ['normal', 'Normal'], ['airy', 'Airy']], 'normal'),
     choice('Corners', 'corners', [['square', 'Square'], ['normal', 'Soft'], ['round', 'Round']], 'normal'),
-    choice('Lettering', 'font', [['plain', 'Plain'], ['rounded', 'Round'], ['serif', 'Book'], ['mono', 'Typed']], 'plain'),
-    h('h4', {}, 'Mix your own theme'), h('p', { class: 'meta' }, 'Changing anything here starts a theme of your own. Text stays readable whatever you pick.'),
+    choice('Lettering', 'font', [['plain', 'Plain'], ['rounded', 'Round'], ['serif', 'Book'], ['mono', 'Typed']], 'plain')),
+    card('Mix your own theme', h('p', { class: 'meta' }, 'Changing anything here starts a theme of your own. Text stays readable whatever you pick.'),
     h('div', { class: 'mixer' }, h('label', {}, 'Background colour', hue), h('label', {}, 'How strong', tint)),
     h('div', { class: 'swatches' }, color('Buttons', own.accent || '#8a8480', v => mine({ accent: v })), heatOf(own, isDark()).map((c, i, all) => color(settings().words?.[i] || LEVELS[i], c, v => mine({ heat: all.map((x, j) => (j === i ? v : x)) })))),
-    Array.isArray(own.heat) && h('button', { class: 'quiet', onclick: () => mine({ heat: THEMES.ember.heat }) }, 'Blend the day colours for me'),
+    Array.isArray(own.heat) && h('button', { class: 'quiet', onclick: () => mine({ heat: THEMES.ember.heat }) }, 'Blend the day colours for me')),
   ];
 }
 function menu() {
@@ -44,49 +43,37 @@ function menu() {
     h('ol', { class: 'list' }, list.map((m, i) => h('li', {}, h('span', { class: 'itemtext' }, moduleName(m)), h('button', { disabled: !i, 'aria-label': `Move ${moduleName(m)} up`, onclick: () => move(i, -1) }, '↑'), h('button', { disabled: i === list.length - 1, 'aria-label': `Move ${moduleName(m)} down`, onclick: () => move(i, 1) }, '↓')))),
     h('label', { class: 'setting' }, h('div', {}, 'Open the app on'), h('select', { k: 'setstart', value: settings().start || 'calendar', onchange: e => save({ start: e.target.value }) }, h('option', { value: 'calendar' }, 'Calendar'), list.map(m => h('option', { value: m.id }, moduleName(m)))))];
 }
-async function endOthers() {
-  ui.ending = true; requestRender();
-  try { await signOutOthers(); toast('Your other devices are signed out'); } catch (e) { toast(e.status ? e.message : 'That needs a connection. Try again when you’re online.'); }
-  ui.ending = false; requestRender();
+const PICS = {
+  looks: 'M12 4a8 8 0 1 0 0 16c1.500 0 2-1 1.500-2-.6-1.300.2-2.500 1.700-2.500H17a3 3 0 0 0 3-3C20 7.500 16.500 4 12 4zM8 11h.1M11 7.800h.1M15 8.500h.1', words: 'M5 5h14v10h-8l-4 4v-4H5zM9 9h6M9 12h4', modules: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', remind: 'M6 17V11a6 6 0 0 1 12 0v6M4 17h16M10 20h4M12 3v2', targets: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 12h.1',
+};
+const pic = id => svg('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, svg('path', { d: PICS[id] }));
+function pages() {
+  const s = settings(), off = s.off || {}, words = s.words || [], food = !s.nokcal && !off.shopping;
+  return {
+    looks: ['Look and feel', `Paint, paper and lettering. Now: ${theme().name}`, looks],
+    words: ['Names and company', `What things are called, and how chatty ${baoName()} is`, () => [
+      card('Names', field('App name', 'title', { maxlength: 24, placeholder: 'Daybook' }), field('Your dumpling’s name', 'bao', { maxlength: 20, placeholder: 'Bao' })),
+      card('Words for your days', h('div', { class: 'wordlist' }, LEVELS.map((l, i) => h('input', { class: `heat${i + 1}`, k: 'word' + i, maxlength: 12, 'aria-label': `Word for ${l}`, placeholder: l, value: words[i] || '', onchange: e => save({ words: LEVELS.map((_, j) => (j === i ? e.target.value.trim() : words[j] || '')) }) })))),
+      card(baoName(), h('div', { class: 'small-bao' }, bao('happy')), choice(`${baoName()} around the app`, 'pal', [['on', 'Lively'], ['still', 'Quiet'], ['off', 'Away']], 'on', 'Quiet keeps still and only talks when tapped.'), toggle('Celebrate when I finish something', !s.quiet, v => save({ quiet: !v }), 'Off shows a small message instead.'))]],
+    modules: ['Features and menu', `${enabled().length} of ${allModules().length} on the table`, () => [
+      card('Features', h('p', { class: 'meta' }, 'Clear away what you don’t use. Nothing you saved is deleted, so you can always put it back.'), allModules().map(m => [
+        toggle(moduleName(m), isOn(m), v => save({ off: { ...off, [m.id]: !v } }), m.about),
+        m.id === 'shopping' && !off.shopping && toggle('Count kcal and macros', counting(), v => save({ nokcal: !v }), 'Off keeps your kitchen, shopping list and meals, without the numbers.')])),
+      card('Order in the menu', menu())]],
+    calendar: ['Calendar', 'What each day shows, and what it asks you', () => [
+      card('The month', toggle('Start weeks on Sunday', !!s.sunday, v => save({ sunday: v })), toggle('Show names of plans on each day', !!s.titles, v => save({ titles: v }), 'Off keeps the calendar calm: plans are listed underneath instead.'), toggle('Dots for busy days', !s.nodots, v => save({ nodots: !v })), toggle('Drawings on days', !s.nostickers, v => save({ nostickers: !v })), choice('Coming up shows', 'ahead', [['7', '7 days'], ['14', '14 days'], ['30', '30 days']], '14')),
+      card('Each day', toggle('Ask about sleep', !s.nosleep, v => save({ nosleep: !v }), 'A small button under the day’s rating.'), toggle('Ask about medicine and symptoms', !s.nocare, v => save({ nocare: !v }), 'Another small button, right beside it.'))]],
+    remind: ['Reminders', 'A quiet knock, only for what you pick', () => card('', reminderSettings())],
+    targets: ['Targets', 'Something to aim for, if you like aiming', () => card('', h('label', { class: 'setting' }, h('div', {}, h('span', {}, 'Study a week, in hours')), h('input', { k: 'setstudy', type: 'number', min: 0, max: 80, step: 0.5, placeholder: 'None', value: s.studyAim ? s.studyAim / 60 : '', onchange: e => save({ studyAim: Math.round((Number(e.target.value) || 0) * 60) }) })),
+      food && field('kcal a day', 'kcal', { type: 'number', min: 0, max: 20000, step: 50, placeholder: 'None' }, '', true), food && field('Protein a day, in grams', 'protein', { type: 'number', min: 0, max: 1000, placeholder: 'None' }, '', true), field('Training points a day', 'trainAim', { type: 'number', min: 1, max: 500, placeholder: '10' }, '30 solid minutes is 9 points', true))],
+  };
 }
-const startCopy = () => { ui.copying = !ui.copying; requestRender(); };
-// Asks for a password first; leaving it empty makes a plain file.
-function copyForm() {
-  const pass = h('input', { k: 'copypass', type: 'password', autocomplete: 'new-password', maxlength: 200, 'aria-label': 'Password for the copy' }), again = h('input', { k: 'copyagain', type: 'password', autocomplete: 'new-password', maxlength: 200, 'aria-label': 'The same password again' });
-  return h('form', { class: 'block', onsubmit: async e => { e.preventDefault(); const p = pass.value; if (p && p.length < 8) return toast('Use at least 8 characters, or leave it empty'); if (p !== again.value) return toast('Those two passwords aren’t the same'); pass.value = again.value = ''; settle(pass, again); ui.copying = false; try { await download(p); } catch { toast('The copy couldn’t be made on this device'); } requestRender(); } },
-    h('label', {}, 'Password (optional)', pass), h('label', {}, 'Password again', again), h('p', { class: 'meta' }, 'With a password, nobody can read the file without it. Nobody can recover it for you either, so write it down somewhere safe.'), h('div', { class: 'row' }, h('button', { class: 'primary' }, 'Download'), h('button', { type: 'button', onclick: startCopy }, 'Cancel')));
-}
-async function download(pass) {
-  const shared = things().map(({ id, kind, title, body, entries, owner, mine, at }) => ({ id, kind, title, body, owner: mine ? '' : owner, at, entries: entries.map(e => ({ text: e.text, got: e.got })) })), text = exportData({ shared });
-  const a = h('a', { href: URL.createObjectURL(new Blob([pass ? await lockCopy(text, pass) : text], { type: 'application/json' })), download: `daybook-${today()}.json` });
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
+const go = id => { ui.setpage = id; ui.leaving = false; requestRender(); scrollTo(0, 0); };
 export function settingsPage(leave) {
-  const s = settings(), off = s.off || {}, words = s.words || [];
-  return h('div', { class: 'page' }, h('div', { class: 'bar' }, h('h2', {}, 'Settings')),
-    h('h3', { class: 'shelf' }, 'Make it yours'),
-    group('looks', 'Look and feel', `Paint, paper and lettering. Now: ${theme().name}`, looks),
-    group('words', 'Names and company', `What things are called, and how chatty ${baoName()} is`, () => [
-      field('App name', 'title', { maxlength: 24, placeholder: 'Daybook' }), field('Your dumpling’s name', 'bao', { maxlength: 20, placeholder: 'Bao' }),
-      h('h4', {}, 'Words for your days'), h('div', { class: 'wordlist' }, LEVELS.map((l, i) => h('input', { class: `heat${i + 1}`, k: 'word' + i, maxlength: 12, 'aria-label': `Word for ${l}`, placeholder: l, value: words[i] || '', onchange: e => save({ words: LEVELS.map((_, j) => (j === i ? e.target.value.trim() : words[j] || '')) }) }))),
-      h('h4', {}, baoName()), h('div', { class: 'small-bao' }, bao('happy')), choice(`${baoName()} around the app`, 'pal', [['on', 'Lively'], ['still', 'Quiet'], ['off', 'Away']], 'on', 'Quiet keeps still and only talks when tapped.'), toggle('Celebrate when I finish something', !s.quiet, v => save({ quiet: !v }), 'Off shows a small message instead.')]),
-    h('h3', { class: 'shelf' }, 'How your days work'),
-    group('modules', 'Features and menu', `${enabled().length} of ${allModules().length} on the table`, () => [h('p', { class: 'meta' }, 'Clear away what you don’t use. Nothing you saved is deleted, so you can always put it back.'), allModules().map(m => [
-      toggle(moduleName(m), isOn(m), v => save({ off: { ...off, [m.id]: !v } }), m.about),
-      m.id === 'shopping' && !off.shopping && toggle('Count kcal and macros', counting(), v => save({ nokcal: !v }), 'Off keeps your kitchen, shopping list and meals, without the numbers.')])].concat(h('h4', {}, 'Order in the menu'), menu())),
-    group('calendar', 'Calendar', 'What each day shows, and what it asks you', () => [
-      toggle('Start weeks on Sunday', !!s.sunday, v => save({ sunday: v })), toggle('Show names of plans on each day', !!s.titles, v => save({ titles: v }), 'Off keeps the calendar calm: plans are listed underneath instead.'),
-      toggle('Dots for busy days', !s.nodots, v => save({ nodots: !v })), toggle('Ask about sleep', !s.nosleep, v => save({ nosleep: !v }), 'A small button under the day’s rating.'), toggle('Ask about medicine and symptoms', !s.nocare, v => save({ nocare: !v }), 'Another small button, right beside it.'), toggle('Drawings on days', !s.nostickers, v => save({ nostickers: !v })),
-      choice('Coming up shows', 'ahead', [['7', '7 days'], ['14', '14 days'], ['30', '30 days']], '14')]),
-    group('remind', 'Reminders', 'A quiet knock, only for what you pick', reminderSettings),
-    group('targets', 'Targets', 'Something to aim for, if you like aiming', () => [h('label', { class: 'setting' }, h('div', {}, h('span', {}, 'Study a week, in hours')), h('input', { k: 'setstudy', type: 'number', min: 0, max: 80, step: 0.5, placeholder: 'None', value: s.studyAim ? s.studyAim / 60 : '', onchange: e => save({ studyAim: Math.round((Number(e.target.value) || 0) * 60) }) })), s.nokcal || off.shopping ? null : field('kcal a day', 'kcal', { type: 'number', min: 0, max: 20000, step: 50, placeholder: 'None' }, '', true), s.nokcal || off.shopping ? null : field('Protein a day, in grams', 'protein', { type: 'number', min: 0, max: 1000, placeholder: 'None' }, '', true), field('Training points a day', 'trainAim', { type: 'number', min: 1, max: 500, placeholder: '10' }, '30 solid minutes is 9 points', true)]),
-    h('h3', { class: 'shelf' }, 'Safe and sound'),
-    group('data', 'Data and account', user()?.email || '', () => [
-      h('p', { class: 'meta' }, 'Everything is stored in your account, with a copy on this device so it works offline.'), h('div', { class: 'row' }, h('button', { 'aria-expanded': String(!!ui.copying), onclick: startCopy }, 'Download a copy'), restoreRow()), ui.copying ? copyForm() : h('p', { class: 'meta' }, 'One file with everything in it, shared notes and lists included. You can put a password on it.'),
-      h('details', { open: ui.open.bin, ontoggle: e => { ui.open.bin = e.target.open; } }, h('summary', {}, 'Recently deleted'), binPage()),
-      h('p', {}, 'To use another device, open ', h('strong', { class: 'address' }, location.origin + location.pathname), ' there and sign in.'),
-      h('div', { class: 'setting' }, h('div', {}, h('span', {}, 'Lost a phone, or used a shared computer?'), h('span', { class: 'meta' }, 'Signs out everywhere but here. They lose access within an hour, and Daybook clears its copy the next time it opens there with a connection.')), h('button', { disabled: !!ui.ending, onclick: endOthers }, 'Sign out others')),
-      h('p', {}, h('a', { href: 'privacy.html' }, 'Privacy'), ' · ', h('a', { href: 'terms.html' }, 'Terms of use')),
-      h('div', { class: 'row' }, ui.leaving ? [h('p', { class: 'error' }, `${waiting()} unsynced ${waiting() === 1 ? 'change' : 'changes'} on this device will be lost.`), h('button', { class: 'danger', onclick: leave }, 'Sign out anyway'), h('button', { onclick: () => { ui.leaving = false; requestRender(); } }, 'Stay signed in')] : h('button', { onclick: () => { if (waiting()) { ui.leaving = true; requestRender(); } else leave(); } }, 'Sign out'))]));
+  const all = pages(), at = ui.setpage, page = at === 'account' ? ['Account', '', () => accountPage(leave)] : all[at];
+  if (page) return h('div', { class: 'page setpage' }, h('button', { class: 'quiet back', onclick: () => go('') }, '‹ Settings'), h('div', { class: 'bar' }, h('h2', {}, page[0])), page[1] && at !== 'looks' && h('p', { class: 'meta lead' }, page[1]), page[2]());
+  return h('div', { class: 'page setpage' }, h('div', { class: 'bar' }, h('h2', {}, 'Settings')),
+    h('button', { class: 'whoami', onclick: () => go('account') }, h('span', { class: 'face' }, bao('happy')), h('span', {}, h('strong', {}, mine()?.name || 'Your account'), h('span', { class: 'meta' }, user()?.email || ''), h('span', { class: 'meta' }, 'Password, two-step sign-in, devices and your data')), h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')),
+    h('div', { class: 'setgrid' }, Object.entries(all).map(([id, [name, about]]) => h('button', { k: 'go' + id, onclick: () => go(id) }, h('span', { class: 'setpic' }, pic(id)), h('span', {}, h('strong', {}, name), h('span', { class: 'meta' }, about))))));
 }

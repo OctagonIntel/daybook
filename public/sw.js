@@ -1,6 +1,6 @@
 // Lets the app open without a connection. Always prefers the newest version when online.
 const CACHE = 'daybook-app';
-const FILES = ['./', 'style.css', 'privacy.html', 'terms.html', 'app.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable.png', 'foods.json', ...['app', 'core', 'cloud', 'config', 'looks', 'settings-page', 'pal', 'bao-art', 'pull', 'smalltalk', 'blend', 'dates', 'find-all', 'talk', 'remind-plan', 'reminders', 'safekeeping', 'bin', 'cycle-math', 'sleep', 'sharing', 'note-doc', 'note-pad', 'reset', 'way-in', 'care', 'plan-share'].map(m => `js/${m}.js`),
+const FILES = ['./', 'style.css', 'privacy.html', 'terms.html', 'app.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable.png', 'foods.json', ...['app', 'core', 'cloud', 'config', 'looks', 'settings-page', 'pal', 'bao-art', 'pull', 'smalltalk', 'blend', 'dates', 'find-all', 'talk', 'remind-plan', 'reminders', 'safekeeping', 'bin', 'cycle-math', 'sleep', 'sharing', 'note-doc', 'note-pad', 'note-blocks', 'pictures', 'drawing', 'shelf', 'account', 'reset', 'way-in', 'care', 'plan-share'].map(m => `js/${m}.js`),
   ...['rating', 'plans', 'meals', 'goals', 'goal-timeline', 'journeys', 'bao', 'training', 'food', 'food-text', 'food-library', 'chart', 'insights', 'study', 'study-clock', 'chat', 'room', 'memories', 'recipes', 'starters', 'meal-plan', 'search', 'memory', 'memory-read', 'cycle', 'shared', 'notes', 'care-day'].map(m => `js/modules/${m}.js`)];
 const URLS = new Set(FILES.map(f => new URL(f, self.registration.scope).href));
 

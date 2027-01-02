@@ -29,7 +29,7 @@ Works on your phone and computer, online or off.
 | | |
 |---|---|
 | 📅 **Calendar** | One tap gives a day its colour. Plans, sleep, medicine and symptoms sit underneath. |
-| 📝 **Notes** | A notepad with tick boxes, highlighters, and your choice of paper and lettering. |
+| 📝 **Notes** | Pictures, drawings, tables and tick boxes on your choice of paper and lettering. Put a note on a day and it shows up in the calendar. |
 | 🎯 **Goals** | The long road with its stops marked, and small targets that count themselves. |
 | 🍜 **Food and meals** | A weekly menu, a meal library, what’s in the cupboard and what to buy. |
 | 📖 **Study and training** | A study clock with company, and a log for anything from a walk to a proper sweat. |
@@ -94,15 +94,17 @@ select * from sealed.look('<user id>', 'why this is needed');  -- each use is wr
 
 - Each account can only read and change its own rows, plus what someone chose to share with it, signed-out visitors get nothing, and nobody can delete rows through the app (`tests/database.test.mjs`).
 - The page only runs its own scripts, never builds HTML from text, and refuses to run inside another site.
-- Deleted things wait in **Settings > Data and account > Recently deleted** until you empty it.
+- Deleted things wait in **Settings > Account > Recently deleted** until you empty it.
 - Keep sign-ups closed in Supabase, and use two-step sign-in on your Supabase and GitHub accounts: whoever controls those controls the app.
+- **Two-step sign-in** is in **Settings > Account**. The database enforces it through `sealed.me()` in `setup.sql`, so after updating, run `setup.sql`, `reminders.sql` and `sharing.sql` again, in that order. Someone who loses their authenticator app needs you to remove it from their user in Supabase, under **Authentication > Users**.
+- Photos in notes are made smaller on the device before they’re saved, without the place and time hidden in them. They’re stored scrambled, like everything else.
 
 </details>
 
 <details>
 <summary><strong>Backups</strong></summary>
 
-Supabase may pause free projects that go unused, and its free plan may not include backups. **Settings > Download a copy** in the app saves everything to a file, with a password if you like, and **Restore a copy** brings it back.
+Supabase may pause free projects that go unused, and its free plan may not include backups. **Settings > Account > Download** in the app saves everything to a file, with a password if you like, and **Restore a copy** brings it back.
 
 </details>
 

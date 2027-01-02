@@ -13,6 +13,8 @@ export async function database(users, before) {
     create schema auth; grant usage on schema auth, public to anon, authenticated;
     create table auth.users (id uuid primary key);
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.uid', true), '')::uuid $$;
+    create function auth.jwt() returns jsonb language sql stable as $$ select jsonb_build_object('aal', coalesce(nullif(current_setting('request.aal', true), ''), 'aal1')) $$;
+    create table auth.mfa_factors (id uuid primary key default gen_random_uuid(), user_id uuid not null, status text not null);
     create schema cron; create table cron.job_run_details (end_time timestamptz); create function cron.schedule(text, text, text) returns bigint language sql as 'select 1::bigint';
     create schema net; create table net.sent (body jsonb); create function net.http_post(url text, body jsonb, headers jsonb, timeout_milliseconds int) returns bigint language sql as 'insert into net.sent values (body) returning 1::bigint';`);
   for (const id of users) await pg.query('insert into auth.users values ($1)', [id]);
@@ -21,8 +23,9 @@ export async function database(users, before) {
   const file = name => fs.readFileSync(new URL(`../supabase/${name}.sql`, import.meta.url), 'utf8').replace(/^create extension.*$/gm, '');
   await before?.(pg);
   for (const name of ['setup', 'reminders', 'sharing']) { await pg.exec(file(name)); await pg.exec(file(name)); } // must be safe to run twice
-  const as = (role, uid, sql, params) => pg.transaction(async tx => {
+  const as = (role, uid, sql, params, aal = 'aal1') => pg.transaction(async tx => {
     await tx.query(`select set_config('request.uid', $1, true)`, [uid || '']);
+    await tx.query(`select set_config('request.aal', $1, true)`, [aal]);
     await tx.exec(`set local role ${role}`);
     return (await tx.query(sql, params)).rows;
   });

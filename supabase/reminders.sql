@@ -40,37 +40,37 @@ create or replace function public.reminder_key(fresh jsonb default null) returns
 language plpgsql security definer set search_path = '' as $$
 declare found text;
 begin
-  if auth.uid() is null then raise exception 'Not signed in'; end if;
+  if sealed.me() is null then raise exception 'Not signed in'; end if;
   if fresh is not null then
     if length(fresh::text) > 2000 or coalesce(fresh ->> 'site', '') not like 'https://%' or fresh ->> 'public' is null or jsonb_typeof(fresh -> 'private') is distinct from 'object' then raise exception 'Invalid key'; end if;
-    insert into reminders.keys values (auth.uid(), fresh ->> 'public', fresh -> 'private', fresh ->> 'site') on conflict do nothing;
+    insert into reminders.keys values (sealed.me(), fresh ->> 'public', fresh -> 'private', fresh ->> 'site') on conflict do nothing;
   end if;
-  select k.public into found from reminders.keys k where k.user_id = auth.uid();
+  select k.public into found from reminders.keys k where k.user_id = sealed.me();
   return found;
 end $$;
 create or replace function public.reminder_device(endpoint text, p256dh text, auth_key text) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
-  if auth.uid() is null then raise exception 'Not signed in'; end if;
-  insert into reminders.devices as d values (reminder_device.endpoint, auth.uid(), reminder_device.p256dh, auth_key, now())
+  if sealed.me() is null then raise exception 'Not signed in'; end if;
+  insert into reminders.devices as d values (reminder_device.endpoint, sealed.me(), reminder_device.p256dh, auth_key, now())
   on conflict on constraint devices_pkey do update set user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, seen = now();
-  delete from reminders.devices d where d.user_id = auth.uid() and d.endpoint not in (select x.endpoint from reminders.devices x where x.user_id = auth.uid() order by x.seen desc limit 10);
+  delete from reminders.devices d where d.user_id = sealed.me() and d.endpoint not in (select x.endpoint from reminders.devices x where x.user_id = sealed.me() order by x.seen desc limit 10);
 end $$;
 create or replace function public.reminder_device_off(endpoint text) returns void
 language sql security definer set search_path = '' as $$
-  delete from reminders.devices d where d.endpoint = reminder_device_off.endpoint and d.user_id = auth.uid();
+  delete from reminders.devices d where d.endpoint = reminder_device_off.endpoint and d.user_id = sealed.me();
 $$;
 -- Replaces the whole list of coming notifications.
 create or replace function public.reminder_list(items jsonb) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
-  if auth.uid() is null then raise exception 'Not signed in'; end if;
+  if sealed.me() is null then raise exception 'Not signed in'; end if;
   if jsonb_typeof(items) is distinct from 'array' or jsonb_array_length(items) > 200 then raise exception 'Invalid list'; end if;
-  perform pg_advisory_xact_lock(hashtextextended(auth.uid()::text, 1));
+  perform pg_advisory_xact_lock(hashtextextended(sealed.me()::text, 1));
   if exists (select 1 from jsonb_array_elements(items) i where coalesce(length(i ->> 'id'), 999) >= 300 or coalesce(length(i ->> 'title'), 999) >= 200 or coalesce(length(i ->> 'body'), 999) >= 400 or coalesce(length(i ->> 'view'), 999) >= 40) then raise exception 'Invalid list'; end if;
-  delete from reminders.waiting q where q.user_id = auth.uid() and q.at > now(); -- anything already due is about to be sent
+  delete from reminders.waiting q where q.user_id = sealed.me() and q.at > now(); -- anything already due is about to be sent
   insert into reminders.waiting
-    select auth.uid(), sealed.mark(auth.uid(), i ->> 'id'), (i ->> 'at')::timestamptz, sealed.shut(jsonb_build_object('id', i ->> 'id', 'title', i ->> 'title', 'body', i ->> 'body', 'view', i ->> 'view')) from jsonb_array_elements(items) i
+    select sealed.me(), sealed.mark(sealed.me(), i ->> 'id'), (i ->> 'at')::timestamptz, sealed.shut(jsonb_build_object('id', i ->> 'id', 'title', i ->> 'title', 'body', i ->> 'body', 'view', i ->> 'view')) from jsonb_array_elements(items) i
     where (i ->> 'at')::timestamptz between now() and now() + interval '60 days' on conflict do nothing;
 end $$;
 revoke all on function public.reminder_key(jsonb), public.reminder_device(text, text, text), public.reminder_device_off(text), public.reminder_list(jsonb) from public, anon;
