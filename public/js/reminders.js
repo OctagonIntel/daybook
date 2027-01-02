@@ -1,7 +1,8 @@
 // Reminders on this device: permission, the choices in Settings, and keeping the server's list of coming ones up to date.
-import { h, ui, settings, set, link, today, toast, act, can, requestRender } from './core.js';
+import { h, ui, settings, set, link, today, toast, act, can, requestRender, watch } from './core.js';
+import { canTick } from './plan-dates.js';
 import { remind, user } from './cloud.js';
-import { KINDS, setup, schedule, discreet } from './remind-plan.js';
+import { KINDS, setup, schedule, discreet, leftOn } from './remind-plan.js';
 import { plansOn, isDone } from './modules/plans.js';
 import { medsOn, taken } from './modules/care-day.js';
 import { journeys } from './modules/journeys.js';
@@ -49,7 +50,7 @@ export async function turnOff() {
   requestRender();
 }
 
-document.addEventListener('signed-out', () => { turnOff(); });
+document.addEventListener('signed-out', () => { turnOff(); shown = ''; number({}); });
 
 export function coming() {
   const goals = new Map(journeys().filter(g => !g.done).map(g => [g.id, g]));
@@ -60,6 +61,21 @@ export function coming() {
   } });
   return settings().discreet ? list.map(discreet) : list;
 }
+// ---------- the number on the app icon ----------
+// The coming days' counts stay on this device, so a reminder can put the right one on the icon while the app is closed.
+let shown = '';
+async function number(left) {
+  const n = left[today()] || 0;
+  try { await (n ? navigator.setAppBadge?.(n) : navigator.clearAppBadge?.()); } catch { /* not installed, or not allowed here */ }
+  try { const c = await caches.open('daybook-app'); if (Object.values(left).some(Boolean)) await c.put('left', new Response(JSON.stringify(left))); else await c.delete('left'); } catch { /* no storage here */ }
+}
+export function iconNumber() {
+  if (!user()) return;
+  const open = new Set(journeys().filter(g => !g.done).map(g => g.id)), left = settings().nonumber ? {} : leftOn(today(), { plans: d => (can('plans.add') ? plansOn(d).filter(canTick) : []), done: isDone, steps: (can('goals.steps') ? act('goals.steps') : []).filter(s => open.has(s.goal)) });
+  const key = user().id + JSON.stringify(left); if (key === shown) return;
+  shown = key; number(left);
+}
+let soon; watch(() => { clearTimeout(soon); soon = setTimeout(iconNumber, 300); });
 // Nudges about shared things start with the other person's change, so the database only needs to know whether you want them.
 let wanted = '';
 async function wants() {
@@ -78,8 +94,8 @@ export async function upload(force, extra = []) {
   try { await remind('list', { items }); sent = key; } finally { busy = false; }
 }
 const quietly = () => upload().catch(() => {});
-setInterval(() => { if (!document.hidden) quietly(); }, 8000);
-document.addEventListener('visibilitychange', () => { if (document.hidden) quietly(); });
+setInterval(() => { if (!document.hidden) { quietly(); iconNumber(); } }, 8000);
+document.addEventListener('visibilitychange', () => { iconNumber(); if (document.hidden) quietly(); });
 let joined = false; // once per visit, so the server knows this device is still in use
 setInterval(() => { if (!joined && onHere() && link.state === 'online') { joined = true; join().catch(() => {}); } }, 5000);
 
@@ -99,6 +115,7 @@ export function reminderSettings() {
         : h('div', { class: 'row' }, h('button', { class: 'primary', disabled: !!ui.reminding, onclick: turnOn }, ui.reminding ? 'Turning on…' : 'Turn on for this device'), h('span', { class: 'meta' }, 'Each phone or computer is switched on separately.')),
     ui.remindError && h('p', { class: 'error', role: 'alert' }, ui.remindError),
     row('Hide details', !!settings().discreet, v => set('settings', { type: 'settings', discreet: v }), 'Notifications don’t name your plans or goals, so a locked screen gives nothing away', 'discreet'),
+    'setAppBadge' in navigator && row('Number on the app icon', !settings().nonumber, v => set('settings', { type: 'settings', nonumber: !v }), `How many things are left today. It shows once Little Dumpling is on your home screen or installed${ios ? ' and notifications are on' : ''}.`, 'number'),
     h('h4', {}, 'What to remind you about'),
     KINDS.map(({ id }) => k[id]).filter(x => ({ study: can('study.on'), training: can('training.days'), checkin: can('chat.view'), shared: can('shared.things'), meds: can('rating.on') && !settings().nocare, cycle: can('cycle.ahead'), fertile: !!act('cycle.fertility') })[x.id] ?? true).map(x => h('div', { class: 'remind' }, row(x.name, x.on, v => save(x.id, { on: v }), x.about, x.id), x.on && h('div', { class: 'row' }, extra(x)))),
     can('study.on') && row('When I wander off while studying', wander, v => save('wander', { on: v }), 'A nudge as soon as you leave the clock', 'wander'),

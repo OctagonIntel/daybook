@@ -49,8 +49,16 @@ self.addEventListener('push', e => {
       body: m.body || '', tag, icon: `notes/${picture}.png`, badge: 'notes/badge.png', ...(look.wide ? { image: `notes/wide-${picture}.png` } : {}),
       actions: (look.buttons || []).map(([action, title]) => ({ action, title })), vibrate: [40, 60, 40], data: { view: m.view || 'calendar' },
     });
+    await iconNumber();
   })());
 });
+// The number on the icon, from what the app counted for today when it was last open.
+async function iconNumber() {
+  try {
+    const d = new Date(), today = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'), left = await (await (await caches.open(CACHE)).match('left'))?.json(), n = left?.[today] || 0;
+    await (n ? navigator.setAppBadge?.(n) : navigator.clearAppBadge?.());
+  } catch { /* this device shows no number */ }
+}
 // A button is left as a note for the app, which does the work once it is open and signed in. It stays on this device.
 self.addEventListener('notificationclick', e => {
   e.notification.close();
