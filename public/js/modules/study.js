@@ -4,6 +4,7 @@ import { columns, tile } from './chart.js';
 import { bao, baoName } from './bao.js';
 import { GLASSES } from '../bao-art.js';
 import { journeys, stepsOf } from './journeys.js';
+import { lift } from '../drag.js';
 import { fresh, counted, leave, back, decide, pause, resume, wake, bake, BUNS, length } from './study-clock.js';
 
 // The running session stays on this device, so a closed app can pick it up again.
@@ -108,11 +109,20 @@ function baked() {
     : [h('h3', {}, `${length(b.minutes)} saved`), h('p', {}, 'Ten minutes or more makes a bun. This still counts toward your hours.')],
   h('div', { class: 'row' }, step && !step.done && can('goals.finish') && h('button', { class: 'primary', onclick: () => { ui.baked = null; act('goals.finish', step.id); } }, `I finished “${step.title}”`), h('button', { class: step ? '' : 'primary', onclick: () => { ui.baked = null; requestRender(); } }, 'Nice')));
 }
+// Every bun you steamed can be given to Bao once. The shelf keeps its count either way: it's a collection, not a cupboard.
+const eaten = id => get('treats')?.[id] || 0;
+function feed(b, from, x, y) { const pic = bun(b); set('treats', { type: 'treats', [b.id]: eaten(b.id) + 1 }); document.dispatchEvent(new CustomEvent('bao-eats', { detail: { el: pic, at: { x, y }, bun: b.id } })); }
+function treat(b, n) {
+  const left = n - eaten(b.id), pal = document.getElementById('pal'); if (left < 1 || !can('bao.on') || settings().pal === 'off') return bun(b);
+  return h('button', { class: 'treat', k: 'treat' + b.id, 'aria-label': `Give ${baoName()} a ${b.name}, ${left} left`, onclick: e => { const r = e.currentTarget.getBoundingClientRect(); feed(b, e.currentTarget, r.left + r.width / 2, r.top + r.height / 2); },
+    onpointerdown: e => { const el = e.currentTarget; lift(e, { el, drop: (x, y) => { const r = pal.querySelector('.palbody').getBoundingClientRect(); if (Math.hypot(r.left + r.width / 2 - x, r.top + r.height / 2 - y) < 110) feed(b, el, x, y); } }); } }, bun(b));
+}
 function shelf() {
   const list = bake(all('study')), by = new Map();
   for (const x of list) by.set(x.bun.id, (by.get(x.bun.id) || 0) + 1);
   return h('section', { class: 'block' }, h('h3', {}, 'Bun shelf'), h('p', { class: 'meta' }, list.length ? `${list.length} steamed, ${by.size} of ${BUNS.length} kinds found.` : 'Every session of ten minutes or more steams a bun. How you study decides which.'),
-    h('ul', { class: 'bunshelf' }, [...BUNS].reverse().map(b => h('li', { class: by.has(b.id) ? '' : 'unknown' }, bun(b, !by.has(b.id)), h('strong', {}, by.has(b.id) ? b.name : '?'), h('span', { class: 'meta' }, by.has(b.id) ? `×${by.get(b.id)}` : b.hint)))));
+    list.some(x => by.get(x.bun.id) > eaten(x.bun.id)) && can('bao.on') && settings().pal !== 'off' && h('p', { class: 'meta' }, `Tap a bun to give it to ${baoName()}, or carry it over. It stays in your collection.`),
+    h('ul', { class: 'bunshelf' }, [...BUNS].reverse().map(b => h('li', { class: by.has(b.id) ? '' : 'unknown' }, by.has(b.id) ? treat(b, by.get(b.id)) : bun(b, true), h('strong', {}, by.has(b.id) ? b.name : '?'), h('span', { class: 'meta' }, by.has(b.id) ? `×${by.get(b.id)}` : b.hint)))));
 }
 const chart = days => columns({ id: 'study', items: days.map(d => ({ key: d, tick: d === today() ? 'Today' : fmt(d, { day: 'numeric', month: 'short' }), n: minutesOn(d) || null, kind: d === today() ? 'current' : '', say: `${d === today() ? 'Today' : fmt(d, { weekday: 'short', day: 'numeric', month: 'short' })}: ${minutesOn(d) ? length(minutesOn(d)) : 'no study'}` })), summary: `${length(days.reduce((t, d) => t + minutesOn(d), 0))} over ${days.length} days` });
 const rows = list => h('ul', { class: 'list' }, list.map(s => h('li', {}, h('span', { class: 'itemtext' }, h('span', {}, h('span', { class: 'title' }, goalName(s)), h('span', { class: 'meta' }, `${fmt(s.date, { weekday: 'short', day: 'numeric', month: 'short' })}, ${length(s.minutes)}`))), h('button', { class: 'quiet', 'aria-label': `Remove ${length(s.minutes)} of study`, onclick: () => remove([s.id], 'Session removed') }, '×'))));

@@ -883,3 +883,19 @@ input.picker { cursor: pointer; caret-color: transparent; } .datepick { min-widt
 
 /* The whole week on a phone: narrow columns, so only names, and the times run down the side. */
 @media (max-width: 700px) { .wtop, .wall, .wgrid { grid-template-columns: 24px repeat(var(--n), minmax(0, 1fr)); gap: 0 2px; } .wtimes span { right: 4px; } .wevent { padding: 2px 1px 2px 3px; border-left-width: 2px; font-size: .625rem; line-height: 1.15; border-radius: 5px; } .wevent b { overflow-wrap: anywhere; hyphens: auto; } .wevent.tight:not(.slim) b { writing-mode: vertical-rl; white-space: nowrap; max-height: 100%; overflow: hidden; text-overflow: ellipsis; } .wevent .wtime { display: none; } .lifted .wtime, .ghost .wtime { display: block; } .wbar { padding-inline: 4px 2px; font-size: .625rem; } .wall > .meta { overflow-wrap: normal; } }
+
+/* Topics: a day's slice in the colours of what's on it. */
+.tint-7 { --tint: #8f5f42; } .tint-8 { --tint: #928c85; }
+.slices { position: absolute; left: 0; right: 0; bottom: 0; height: 8px; display: flex; gap: 1px; } .slices i { flex: 1; background: var(--tint); } .cell.out .slices { opacity: .45; } .mini button { position: relative; overflow: hidden; } .mini .slices { top: 0; height: auto; gap: 0; }
+@media (max-width: 860px) { .cell .slices { height: 7px; } }
+.legend .topicname i { background: var(--tint); } .switch.small button { min-height: 34px; padding: 0 12px; font-size: .8125rem; } .topicdot { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 7px; background: var(--tint); }
+.daytopic { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 0 14px; } .daytopic select { width: auto; flex: 1 1 150px; }
+.evtints .follows { border-style: dashed; border-color: var(--ink); }
+.topiclist { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 8px; } .topiclist li { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 4px 8px; } .topiclist .evtints { grid-column: 1 / -1; padding: 4px 0 8px 6px; } .topiclist .evtints button { width: 36px; height: 36px; }
+.swatchbtn, .swatchbtn:hover { width: 44px; height: 44px; padding: 0; min-height: 0; border: 9px solid transparent; border-radius: 50%; background: var(--tint) padding-box; } .swatchbtn[aria-expanded=true] { box-shadow: inset 0 0 0 2px var(--ink); }
+@media (forced-colors: active) { .slices i, .legend i, .swatchbtn, .topicdot { forced-color-adjust: none; } }
+
+/* Playing with Bao */
+#pal.falling { clip-path: none; z-index: 60; } .falling .palbody, .falling .palbody:hover { transition: none; }
+.treat, .treat:hover { padding: 0; min-height: 0; border: 0; background: none; border-radius: 12px; cursor: grab; touch-action: pan-y; } .treat.ghost { box-shadow: none !important; } .snack { position: fixed; z-index: 70; width: 52px; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) { .giggle .bao { animation: giggle .16s ease-in-out 7 alternate; transform-origin: 50% 90%; } @keyframes giggle { from { transform: rotate(-7deg) scale(1.05, .96); } to { transform: rotate(7deg) scale(.97, 1.04); } } .treat:hover .bun { translate: 0 -3px; transition: translate .15s; } }

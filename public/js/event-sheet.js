@@ -16,7 +16,7 @@ document.addEventListener('signed-out', () => open?.close());
 //      later: whether there are ones before it, goals, people, fixed: who can't be changed, note, save(values, scope), remove(scope) or null, google(values), lastWord }
 export function eventSheet(o) {
   open?.close();
-  const v = { ...tidyWhen(o.start), title: o.title || '', own: { quiet: false, goal: '', tint: '', count: false, bells: [], notes: [], ...o.own }, who: new Set(o.who || []) };
+  const v = { ...tidyWhen(o.start), title: o.title || '', own: { quiet: false, goal: '', tint: '', topic: '', count: false, bells: [], notes: [], ...o.own }, who: new Set(o.who || []) };
   v.date = o.at; v.last = addDays(o.at, v.days - 1); v.ending = v.stop ? 'on' : v.times ? 'after' : ''; v.custom = v.every > 1 || v.on.length > 1;
   let asking = o.ask ? (o.series ? 'remove' : 'sure') : '', busy = false, error = '';
   const sheet = h('dialog', { class: 'eventsheet', 'aria-label': o.fresh ? 'New event' : 'Event' }), close = () => sheet.close(), before = document.activeElement?.dataset?.k;
@@ -73,7 +73,7 @@ export function eventSheet(o) {
   const sure = () => h('div', { class: 'evask' }, h('h3', {}, o.lastWord.label), h('p', {}, o.lastWord.about), h('button', { type: 'button', k: 'evsure', class: 'danger', disabled: busy, onclick: () => go(() => o.remove('all')) }, o.lastWord.label), h('button', { type: 'button', class: 'quiet', onclick: () => { asking = ''; draw(); } }, 'Keep it'));
   function fields() {
     const title = h('input', { k: 'evtitle', class: 'evtitle', maxlength: 120, 'aria-label': 'What is it?', placeholder: 'What is it?', autocomplete: 'off', value: v.title, oninput: e => { v.title = e.target.value; } }), week = weekStart(v.date || o.at), sat = addDays(week, (6 - weekday(week) + 7) % 7);
-    const g = v.date && v.last ? o.google(values()) : '#';
+    const g = v.date && v.last ? o.google(values()) : '#', about = o.topic(v.own, topic => { v.own.topic = topic; draw(); });
     return [title,
       h('div', { class: 'chips' }, chip('Whole week', () => put({ date: week, last: addDays(week, 6), time: '', end: '' }), v.date === week && many() === 7), chip('Weekend', () => put({ date: sat, last: addDays(sat, 1), time: '', end: '' }), v.date === sat && many() === 2), chip('Birthday', () => put({ repeat: 'yearly', custom: false, nth: false, ending: '', time: '', end: '', last: v.date }), v.repeat === 'yearly' && !v.custom && many() === 1)),
       h('div', { class: 'evbox' }, tick('All day', !v.time, on => times(!on)),
@@ -81,8 +81,8 @@ export function eventSheet(o) {
         field('Ends', h('input', { k: 'evlast', type: 'date', required: true, 'aria-label': 'Last day', min: v.date, value: v.last, onchange: e => put({ last: e.target.value && e.target.value < v.date ? v.date : e.target.value }) }), v.time && h('input', { k: 'evend', type: 'time', 'aria-label': 'Ends at', value: v.end, onchange: e => put({ end: e.target.value }) })),
         many() > 1 && h('p', { class: 'meta' }, `${many()} days`)),
       h('div', { class: 'evbox' }, repeats()),
-      h('div', { class: 'evbox' }, field('Colour', h('div', { class: 'evtints', role: 'group', 'aria-label': 'Colour' }, TINTS.map(([t, l]) => h('button', { type: 'button', k: 'evtint' + t, class: `tint-${t || 'none'}`, 'aria-label': l, title: l, 'aria-pressed': String(v.own.tint === t), onclick: () => { v.own.tint = t; draw(); } })))),
-        o.goals.length > 0 && field('Goal', h('select', { k: 'evgoal', 'aria-label': 'Counts toward goal', value: v.own.goal, onchange: e => { v.own.goal = e.target.value; } }, h('option', { value: '' }, 'No goal'), o.goals.map(x => h('option', { value: x.id }, x.title)))),
+      h('div', { class: 'evbox' }, field('Topic', about.pick), field('Colour', h('div', { class: 'evtints', role: 'group', 'aria-label': 'Colour' }, TINTS.map(([t, l]) => [t, t || !about.tint ? l : 'Same as its topic', t || about.tint]).map(([t, l, c]) => h('button', { type: 'button', k: 'evtint' + t, class: `tint-${c || 'none'}${!t && c ? ' follows' : ''}`, 'aria-label': l, title: l, 'aria-pressed': String(v.own.tint === t), onclick: () => { v.own.tint = t; draw(); } })))),
+        o.goals.length > 0 && field('Goal', h('select', { k: 'evgoal', 'aria-label': 'Counts toward goal', value: v.own.goal, onchange: e => { v.own.goal = e.target.value; draw(); } }, h('option', { value: '' }, 'No goal'), o.goals.map(x => h('option', { value: x.id }, x.title)))),
         tick('Remind me', !v.own.quiet, on => { v.own.quiet = !on; draw(); }), bells(), o.notes && notes(), tick('Count down to it', !!v.own.count, on => { v.own.count = on; }, 'Shows how many days are left, under your calendar.')),
       o.people.length > 0 && !o.fixed && h('div', { class: 'evbox' }, h('p', { class: 'meta' }, 'Also on the calendar of'), o.people.map(p => { const b = h('input', { type: 'checkbox', k: 'evp' + p.id, onchange: e => { v.who[e.target.checked ? 'add' : 'delete'](p.id); } }); b.checked = v.who.has(p.id); return h('label', { class: 'setting' }, h('span', {}, p.name), b); })),
       o.note && h('p', { class: 'meta' }, o.note),
