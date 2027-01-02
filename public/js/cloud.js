@@ -7,11 +7,11 @@ export const configured = !!(base && SUPABASE_KEY);
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
 export const user = () => read()?.user || null;
 
-async function call(path, { token, body } = {}) {
+async function call(path, { token, body, method } = {}) {
   const headers = { apikey: SUPABASE_KEY };
   if (token) headers.Authorization = 'Bearer ' + token;
   if (body) headers['Content-Type'] = 'application/json';
-  const res = await fetch(base + path, { method: body ? 'POST' : 'GET', headers, body: body && JSON.stringify(body), cache: 'no-store' });
+  const res = await fetch(base + path, { method: method || (body ? 'POST' : 'GET'), headers, body: body && JSON.stringify(body), cache: 'no-store' });
   const text = await res.text();
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch { /* not JSON, e.g. a gateway error page */ }
@@ -26,6 +26,19 @@ export async function signOut() {
   const s = read();
   localStorage.removeItem(KEY);
   if (s) await call('/auth/v1/logout?scope=local', { token: s.access, body: {} }).catch(() => {});
+}
+
+// Forgot password. The server answers the same whether or not the email has an account.
+export const askReset = email => call('/auth/v1/recover?redirect_to=' + encodeURIComponent(location.origin + location.pathname), { body: { email } });
+const asPass = s => ({ access: s.access_token, refresh: s.refresh_token, expires: s.expires_in, user: { id: s.user.id, email: s.user.email } });
+export const openReset = async (email, code) => asPass(await call('/auth/v1/verify', { body: { type: 'recovery', email, token: code } }));
+export const readReset = async pass => { const u = await call('/auth/v1/user', { token: pass.access }); return { ...pass, user: { id: u.id, email: u.email } }; };
+// Changing it ends every other session. Whoever was signed in here to the same account stays in; otherwise the one-off pass is handed back.
+export async function setPassword(pass, password) {
+  await call('/auth/v1/user', { method: 'PUT', token: pass.access, body: { password } });
+  if (user()?.id === pass.user.id && pass.refresh) { keep({ access_token: pass.access, refresh_token: pass.refresh, expires_in: 0, user: pass.user }); return true; }
+  await call('/auth/v1/logout?scope=local', { token: pass.access, body: {} }).catch(() => {});
+  return false;
 }
 
 // Ends every other sign-in to this account. They find out within the hour, when their short pass runs out.

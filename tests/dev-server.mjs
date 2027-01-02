@@ -11,7 +11,8 @@ const PORT = Number(process.env.PORT) || 8421, USERS = { 'test@example.com': '00
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 const { as } = await database(Object.values(USERS));
 let n = 0;
-const passes = {}, renewals = {};
+const passes = {}, renewals = {}, words = {}, mails = {}, WHO = u => Object.keys(USERS).find(m => USERS[m] === u);
+// Forgot password: the email's link is printed here instead of sent, and its code is always 12345678.
 
 http.createServer(async (req, res) => {
   const send = (status, value) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(value === undefined ? '' : JSON.stringify(value)); };
@@ -22,10 +23,24 @@ http.createServer(async (req, res) => {
   const body = raw.length && req.headers['content-type'] === 'application/json' ? JSON.parse(raw) : {};
   try {
     if (url.pathname === '/auth/v1/token') {
-      const ok = url.searchParams.get('grant_type') === 'password' ? body.password === 'test' && USERS[body.email] && body.email : renewals[body.refresh_token];
+      const ok = url.searchParams.get('grant_type') === 'password' ? body.password === (words[body.email] || 'test') && USERS[body.email] && body.email : renewals[body.refresh_token];
       if (!ok) return send(400, { error_code: 'invalid_credentials', msg: 'Invalid login credentials' });
       const access = 'access' + ++n, refresh = 'refresh' + n; passes['Bearer ' + access] = USERS[ok]; renewals[refresh] = ok;
       return send(200, { access_token: access, refresh_token: refresh, expires_in: 3600, user: { id: USERS[ok], email: ok } });
+    }
+    if (url.pathname === '/auth/v1/recover') {
+      if (USERS[body.email]) { mails[body.email] = true; const access = 'reset' + ++n; passes['Bearer ' + access] = USERS[body.email]; renewals['r' + access] = body.email; console.log(`${url.searchParams.get('redirect_to')}#access_token=${access}&refresh_token=r${access}&expires_in=3600&type=recovery`); }
+      return send(200, {});
+    }
+    if (url.pathname === '/auth/v1/verify') {
+      if (body.type !== 'recovery' || body.token !== '12345678' || !mails[body.email]) return send(403, { error_code: 'otp_expired', msg: 'Token has expired or is invalid' });
+      delete mails[body.email]; const access = 'code' + ++n; passes['Bearer ' + access] = USERS[body.email]; renewals['r' + access] = body.email;
+      return send(200, { access_token: access, refresh_token: 'r' + access, expires_in: 3600, user: { id: USERS[body.email], email: body.email } });
+    }
+    if (url.pathname === '/auth/v1/user') {
+      const mail = WHO(passes[req.headers.authorization]); if (!mail) return send(403, { error_code: 'bad_jwt', msg: 'invalid JWT' });
+      if (req.method === 'PUT') { if (body.password === (words[mail] || 'test')) return send(422, { error_code: 'same_password', msg: 'same' }); words[mail] = body.password; for (const k in passes) if (passes[k] === USERS[mail] && k !== req.headers.authorization) delete passes[k]; for (const k in renewals) if (renewals[k] === mail && k !== 'r' + req.headers.authorization.slice(7)) delete renewals[k]; }
+      return send(200, { id: USERS[mail], email: mail });
     }
     if (url.pathname === '/auth/v1/logout') return send(204);
     if (url.pathname.startsWith('/rest/')) {

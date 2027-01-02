@@ -1,6 +1,7 @@
 // The shell: calendar, year heat map, day panel, settings. Modules fill in the rest.
 import { h, svg, ui, mount, requestRender, enabled, moduleName, settings, today, addDays, addMonths, monthStart, monthEnd, weekStart, range, fmt, link, sync, waiting, signOut, set, get, act, can, toast } from './core.js';
 import { signIn } from './cloud.js';
+import { startReset, resetting, resetPage, takeLink } from './reset.js';
 import { applyLooks } from './looks.js';
 import { settingsPage } from './settings-page.js';
 import { ratingOf, levelName, stickerOn, quickRate } from './modules/rating.js';
@@ -142,7 +143,7 @@ function calendarPage() {
 async function leave() { ui.leaving = false; ui.view = 'calendar'; ui.chat = null; ui.sharecode = ui.sharedopen = ui.sharesaid = ui.noteopen = ''; await turnOff(); signOut(); }
 
 function signInPage() {
-  const email = h('input', { k: 'email', type: 'email', autocomplete: 'username', required: true });
+  const email = h('input', { k: 'email', type: 'email', autocomplete: 'username', required: true, value: ui.mail || '' });
   const password = h('input', { k: 'password', type: 'password', autocomplete: 'current-password', required: true });
   return h('main', { class: 'signin' }, bao('happy'), h('h1', {}, 'Sign in to Daybook'),
     h('form', {
@@ -158,7 +159,7 @@ function signInPage() {
         requestRender();
       },
     }, h('label', {}, 'Email', email), h('label', {}, 'Password', password), h('button', { class: 'primary', disabled: !!ui.signing }, ui.signing ? 'Signing in…' : 'Sign in')),
-    ui.signError && h('p', { class: 'error', role: 'alert' }, ui.signError), h('p', { class: 'meta' }, 'By signing in you agree to the ', h('a', { href: 'terms.html' }, 'terms of use'), '. ', h('a', { href: 'privacy.html' }, 'Privacy')));
+    ui.signError && h('p', { class: 'error', role: 'alert' }, ui.signError), h('button', { class: 'quiet', onclick: () => startReset(email.value.trim()) }, 'Forgot your password?'), h('p', { class: 'meta' }, 'By signing in you agree to the ', h('a', { href: 'terms.html' }, 'terms of use'), '. ', h('a', { href: 'privacy.html' }, 'Privacy')));
 }
 const setupPage = () => h('main', { class: 'signin' }, h('h1', {}, 'Almost ready'), h('p', {}, 'Daybook needs its database address. Follow the setup steps in README.md, then add the two values to public/js/config.js.'));
 
@@ -190,6 +191,7 @@ function app() {
   applyLooks();
   updatePal(!['setup', 'locked'].includes(link.state));
   if (link.state === 'setup') return setupPage();
+  if (resetting()) return resetPage(bao('happy'));
   if (link.state === 'locked') return signInPage();
   const views = enabled().filter(m => m.view && (!m.needs || has(m.needs))), title = settings().title || 'Daybook';
   if (!ui.started && link.state !== 'connecting') { ui.started = true; if (ui.view === 'calendar' && settings().start) ui.view = settings().start; }
@@ -247,5 +249,6 @@ async function doTapped(tries = 0) {
   else if (kind === 'study' && can('study.start')) act('study.start', { goal: '', minutes: 25 });
   else if (kind === 'checkin' && can('chat.checkin')) act('chat.checkin');
 }
+takeLink(); addEventListener('hashchange', takeLink);
 const asked = new URLSearchParams(location.search).get('view');
 if (asked) { history.replaceState(null, '', location.pathname); show(asked); }
