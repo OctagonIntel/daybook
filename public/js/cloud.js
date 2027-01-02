@@ -65,7 +65,7 @@ export const twoStep = async () => second(await call('/auth/v1/user', { token: a
 export async function startTwoStep() {
   const t = await token(), u = await call('/auth/v1/user', { token: t });
   for (const f of u.factors || []) if (f.status !== 'verified') await call('/auth/v1/factors/' + f.id, { method: 'DELETE', token: t });
-  const f = await call('/auth/v1/factors', { token: t, body: { factor_type: 'totp', friendly_name: 'Authenticator app', issuer: 'Daybook' } });
+  const f = await call('/auth/v1/factors', { token: t, body: { factor_type: 'totp', friendly_name: 'Authenticator app', issuer: 'Little Dumpling' } });
   return { id: f.id, picture: f.totp.qr_code, secret: f.totp.secret };
 }
 export async function endTwoStep(code) { const id = await twoStep(); if (!id) return; await finishTwoStep(id, code); await call('/auth/v1/factors/' + id, { method: 'DELETE', token: await token() }); await token(read().access); }

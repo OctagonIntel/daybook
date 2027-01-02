@@ -3,7 +3,8 @@ import { h, svg, ui, mount, requestRender, enabled, moduleName, settings, today,
 import { signIn, withCode, finish, handBack } from './cloud.js';
 import { say, startReset, resetting, resetPage, takeLink } from './reset.js';
 import { applyLooks } from './looks.js';
-import { settingsPage } from './settings-page.js';
+import { settingsPage, preview } from './settings-page.js';
+import { welcoming, welcomePage } from './welcome.js';
 import { ratingOf, levelName, stickerOn, quickRate } from './modules/rating.js';
 import { bao, sticker } from './modules/bao.js';
 import { plansOn, isDone, planBy } from './modules/plans.js';
@@ -156,7 +157,7 @@ function signInPage() {
     }, h('label', {}, 'Code', code), h('button', { class: 'primary', disabled: !!ui.signing }, ui.signing ? 'Checking…' : 'Sign in')), ui.signError && h('p', { class: 'error', role: 'alert' }, ui.signError),
     h('button', { class: 'quiet', onclick: () => { handBack(ui.second); ui.second = null; ui.signError = ''; requestRender(); } }, 'Use another account'), h('p', { class: 'meta' }, 'Lost your authenticator app? The person who gave you your login can help you back in.'));
   }
-  return h('main', { class: 'signin' }, bao('happy'), h('h1', {}, 'Sign in to Daybook'),
+  return h('main', { class: 'signin' }, bao('happy'), h('h1', {}, 'Sign in to Little Dumpling'),
     h('form', {
       onsubmit: async e => {
         e.preventDefault();
@@ -172,7 +173,7 @@ function signInPage() {
     }, h('label', {}, 'Email', email), h('label', {}, 'Password', password), h('button', { class: 'primary', disabled: !!ui.signing }, ui.signing ? 'Signing in…' : 'Sign in')),
     ui.signError && h('p', { class: 'error', role: 'alert' }, ui.signError), h('button', { class: 'quiet', onclick: () => startReset(email.value.trim()) }, 'Forgot your password?'), h('p', { class: 'meta' }, 'By signing in you agree to the ', h('a', { href: 'terms.html' }, 'terms of use'), '. ', h('a', { href: 'privacy.html' }, 'Privacy')));
 }
-const setupPage = () => h('main', { class: 'signin' }, h('h1', {}, 'Almost ready'), h('p', {}, 'Daybook needs its database address. Follow the setup steps in README.md, then add the two values to public/js/config.js.'));
+const setupPage = () => h('main', { class: 'signin' }, h('h1', {}, 'Almost ready'), h('p', {}, 'Little Dumpling needs its database address. Follow the setup steps in README.md, then add the two values to public/js/config.js.'));
 
 const ICONS = {
   calendar: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
@@ -200,11 +201,13 @@ addEventListener('popstate', e => { document.querySelector('dialog[open]')?.clos
 
 function app() {
   applyLooks();
-  updatePal(!['setup', 'locked'].includes(link.state));
+  const hello = !['setup', 'locked'].includes(link.state) && welcoming();
+  updatePal(!['setup', 'locked'].includes(link.state) && !hello);
   if (link.state === 'setup') return setupPage();
   if (resetting()) return resetPage(bao('happy'));
   if (link.state === 'locked') return signInPage();
-  const views = enabled().filter(m => m.view && (!m.needs || has(m.needs))), title = settings().title || 'Daybook';
+  if (hello) return welcomePage(preview);
+  const views = enabled().filter(m => m.view && (!m.needs || has(m.needs))), title = settings().title || 'Little Dumpling';
   if (!ui.started && link.state !== 'connecting') { ui.started = true; if (ui.view === 'calendar' && settings().start) ui.view = settings().start; }
   document.title = title;
   const view = views.find(m => m.id === ui.view), here = view?.id || (['settings', 'more'].includes(ui.view) || (ui.view === 'rate' && has('rating')) ? ui.view : 'calendar');
@@ -214,18 +217,19 @@ function app() {
   placed = ui.started;
   if (here !== 'calendar') ui.told = false;
   const open = id => { ui.started = true; ui.view = id; ui.noteopen = ui.setpage = ''; ui.edit = null; ui.leaving = false; requestRender(); scrollTo(0, 0); };
-  const tab = (id, name, extra = '') => h('button', { class: extra, 'aria-current': here === id ? 'page' : null, onclick: () => open(id) }, icon(id), h('span', {}, name));
+  const dot = on => on && h('span', { class: 'news' }, h('span', { class: 'unseen' }, 'Something new')), fresh = m => !!m.fresh?.();
+  const tab = (id, name, extra = '', news) => h('button', { class: extra, 'aria-current': here === id ? 'page' : null, onclick: () => open(id) }, icon(id), h('span', {}, name), dot(news));
   const n = waiting(), menu = views.filter(m => !m.corner), rest = menu.slice(3);
   const status = { online: n ? 'Saving…' : '', offline: n ? `Offline. ${n} ${n === 1 ? 'change' : 'changes'} saved here` : 'Offline', error: link.error }[link.state] ?? 'Warming the pot…';
-  const more = () => h('div', { class: 'page' }, h('div', { class: 'bar' }, h('h2', {}, 'More')), h('div', { class: 'moregrid' }, rest.map(m => h('button', { onclick: () => open(m.id) }, icon(m.id), h('strong', {}, moduleName(m)), h('span', { class: 'meta' }, m.about))), h('button', { onclick: () => open('settings') }, icon('settings'), h('strong', {}, 'Settings'), h('span', { class: 'meta' }, 'Paint, paper, names and the quiet machinery.'))));
+  const more = () => h('div', { class: 'page' }, h('div', { class: 'bar' }, h('h2', {}, 'More')), h('div', { class: 'moregrid' }, rest.map(m => h('button', { onclick: () => open(m.id) }, icon(m.id), h('strong', {}, moduleName(m)), h('span', { class: 'meta' }, m.about), dot(fresh(m)))), h('button', { onclick: () => open('settings') }, icon('settings'), h('strong', {}, 'Settings'), h('span', { class: 'meta' }, 'Paint, paper, names and the quiet machinery.'))));
   return h('div', { class: 'shell' },
-    h('header', { class: 'top' }, h('h1', {}, title), h('nav', { 'aria-label': 'Main' }, tab('calendar', 'Calendar'), menu.map((m, i) => tab(m.id, moduleName(m), i > 2 ? 'wideonly' : '')), h('button', { class: 'phoneonly', 'aria-current': here === 'more' || here === 'settings' || rest.some(m => m.id === here) ? 'page' : null, onclick: () => open('more') }, icon('more'), h('span', {}, 'More'))),
+    h('header', { class: 'top' }, h('h1', {}, title), h('nav', { 'aria-label': 'Main' }, tab('calendar', 'Calendar'), menu.map((m, i) => tab(m.id, moduleName(m), i > 2 ? 'wideonly' : '', fresh(m))), h('button', { class: 'phoneonly', 'aria-current': here === 'more' || here === 'settings' || rest.some(m => m.id === here) ? 'page' : null, onclick: () => open('more') }, icon('more'), h('span', {}, 'More'), dot(rest.some(fresh)))),
       h('div', { class: 'topend' }, h('span', { class: 'status ' + link.state, role: 'status' }, status), has('search') && h('button', { class: 'looking', 'aria-label': 'Search', title: 'Search', 'aria-current': here === 'search' ? 'page' : null, onclick: () => { ui.findopen = false; open('search'); } }, icon('search')), tab('settings', 'Settings', 'wideonly'))),
     h('main', {}, view ? view.view() : here === 'settings' ? settingsPage(leave) : here === 'more' ? more() : here === 'rate' ? quickRate() : calendarPage()));
 }
 
-// Another site must not be able to show Daybook inside its own page and trick you into tapping things.
-if (window.top === window.self) mount(document.getElementById('app'), app); else document.getElementById('app').textContent = 'Open Daybook in its own tab.';
+// Another site must not be able to show Little Dumpling inside its own page and trick you into tapping things.
+if (window.top === window.self) mount(document.getElementById('app'), app); else document.getElementById('app').textContent = 'Open Little Dumpling in its own tab.';
 sync();
 // Roll over to the new day if the app was left open overnight.
 let day = today();
@@ -255,7 +259,8 @@ async function doTapped(tries = 0) {
   if (kind === 'plan' && what === 'done') {
     const id = rest.slice(0, -1).join(':'), plan = planBy(id), done = `done:${id}:${date}`;
     if (plan) { set(done, { type: 'done', on: true }); toast(`Ticked “${plan.title}”`, () => set(done, { on: false })); }
-  } else if (kind === 'step' && what === 'done') { const s = get(rest.join(':')); if (s && !s.done) act('goals.finish', rest.join(':')); }
+  } else if (kind === 'shared') { if (ui.view === 'shared' && date !== 'link') { ui.sharedopen = date; requestRender(); } }
+  else if (kind === 'step' && what === 'done') { const s = get(rest.join(':')); if (s && !s.done) act('goals.finish', rest.join(':')); }
   else if (kind === 'rate') { const id = 'day:' + date, old = get(id)?.rating || 0; set(id, { type: 'day', date, rating: what === 'good' ? 4 : 1 }); pick(date); toast(`${fmt(date, { weekday: 'long' })} is ${levelName(what === 'good' ? 4 : 1).toLowerCase()}`, () => set(id, { rating: old })); }
   else if (kind === 'study' && can('study.start')) act('study.start', { goal: '', minutes: 25 });
   else if (kind === 'checkin' && can('chat.checkin')) act('chat.checkin');

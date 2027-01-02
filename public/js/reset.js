@@ -6,7 +6,7 @@ import { LONG, missing, passIn } from './way-in.js';
 const go = patch => { ui.reset = patch && { ...patch }; ui.reseterror = ''; requestRender(); };
 const SAY = {
   over_email_send_rate_limit: 'Too many emails went out just now. Please try again in an hour.', over_request_rate_limit: 'That’s a lot of tries. Please wait a few minutes.',
-  email_address_not_authorized: 'Daybook can’t send you that email yet. Ask the person who gave you your login to set a new password for you.',
+  email_address_not_authorized: 'Little Dumpling can’t send you that email yet. Ask the person who gave you your login to set a new password for you.',
   mfa_verification_failed: 'That code isn’t right. Codes change every 30 seconds, so try the newest one.', code_needed: 'Type the code from your authenticator app as well.',
   otp_expired: 'That code is wrong, already used or too old. You can ask for a new one.', same_password: 'That’s the password you already had. Pick a different one.', weak_password: 'That password is too easy to guess. Try a longer or stranger one.',
 };
@@ -29,7 +29,7 @@ export async function takeLink() {
 }
 // With two-step sign-in on, the email alone isn't enough either.
 const next = pass => go({ step: pass.factor ? 'code' : 'new', pass });
-const back = () => h('button', { type: 'button', class: 'quiet', onclick: () => go(null) }, user() ? 'Back to Daybook' : 'Back to sign in');
+const back = () => h('button', { type: 'button', class: 'quiet', onclick: () => go(null) }, user() ? 'Back to Little Dumpling' : 'Back to sign in');
 const oops = () => ui.reseterror && h('p', { class: 'error', role: 'alert' }, ui.reseterror);
 
 export function resetPage(bao) {

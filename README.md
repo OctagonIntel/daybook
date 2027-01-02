@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="public/icon-192.png" width="96" alt="Bao, the Daybook dumpling">
+<img src="public/icon-192.png" width="96" alt="Bao, the Little Dumpling mascot">
 
-# Daybook
+# Little Dumpling
 
 **A calm, private calendar with a dumpling for company.**
 
@@ -16,7 +16,7 @@ Works on your phone and computer, online or off.
 <br>
 
 <img src="docs/calendar.png" width="23%" alt="The calendar, each day marked with its rating">
-<img src="docs/note.png" width="23%" alt="A handwritten-style note with tick boxes on dotted paper">
+<img src="docs/note.png" width="23%" alt="Notes as coloured boxes, with a checklist, a drawing and a table">
 <img src="docs/bao.png" width="23%" alt="Bao’s room, with a kettle and a fish">
 <img src="docs/insights.png" width="23%" alt="Insights for the last 30 days">
 
@@ -33,7 +33,7 @@ Works on your phone and computer, online or off.
 | 🎯 **Goals** | The long road with its stops marked, and small targets that count themselves. |
 | 🍜 **Food and meals** | A weekly menu, a meal library, what’s in the cupboard and what to buy. |
 | 📖 **Study and training** | A study clock with company, and a log for anything from a walk to a proper sweat. |
-| 🤝 **Sharing** | Notes, lists and plans with people you connect with, and nothing else. |
+| 🤝 **Sharing** | Notes, lists and plans with people you connect with, and nothing else. A quiet nudge tells you when they change something. |
 | 📊 **Insights** | What your own numbers say, week by week or over the year. |
 | 🌙 **Cycle** | Periods, phases and forecasts. Off until you switch it on. |
 | 🥟 **Bao** | Chats, remembers, cheers, and keeps the kettle on. He is not an AI. |
@@ -51,14 +51,14 @@ Anything you don’t use can be switched off in Settings.
 
 ## Set up
 
-Daybook is a static site. Supabase handles sign-in and stores the data, and each device keeps a copy so it opens and saves offline.
+Little Dumpling is a static site. Supabase handles sign-in and stores the data, and each device keeps a copy so it opens and saves offline.
 
 1. **Database.** Create a project at [supabase.com](https://supabase.com). Open **SQL Editor**, paste in all of [`supabase/setup.sql`](supabase/setup.sql) and run it. It is safe to run again after an update.
 2. **Your login.** Go to **Authentication > Users > Add user**, enter your email and a strong password, and confirm the user automatically.
 3. **Close sign-ups.** In the **Authentication** sign-in settings, turn off new user sign-ups, and raise the minimum password length for the Email provider.
 4. **Connect the app.** Copy the project URL and the **publishable** key into [`public/js/config.js`](public/js/config.js), and put the same URL in the `connect-src` rule in [`public/index.html`](public/index.html). These two are safe to publish. Never use a secret or `service_role` key.
 5. **Publish.** Push to GitHub, then set **Settings > Pages > Source** to **GitHub Actions**. Each push to `main` runs the tests and publishes the `public` folder. Free GitHub accounts need the repo to be public for this. To keep it private, connect it to another static host and serve `public`.
-6. **Forgotten passwords.** Under **Authentication > URL Configuration**, set the site address to where you published Daybook, ending in `/`. Supabase’s own email service only writes to members of your Supabase team, two an hour, so connect an email sender under **Authentication > Emails > SMTP Settings** before you invite anyone else. To show a code as well, which helps on an iPhone, add `{{ .Token }}` to the reset email.
+6. **Forgotten passwords.** Under **Authentication > URL Configuration**, set the site address to where you published Little Dumpling, ending in `/`. Supabase’s own email service only writes to members of your Supabase team, two an hour, so connect an email sender under **Authentication > Emails > SMTP Settings** before you invite anyone else. To show a code as well, which helps on an iPhone, add `{{ .Token }}` to the reset email.
 7. **Phone.** Open the site, sign in, and choose **Add to Home Screen**.
 
 <details>
@@ -66,7 +66,7 @@ Daybook is a static site. Supabase handles sign-in and stores the data, and each
 
 1. In the **SQL Editor**, run all of [`supabase/reminders.sql`](supabase/reminders.sql). If you use your own project, change the project address near the end first, and the address and public key at the top of the function in step 2.
 2. Under **Edge Functions**, deploy a function named `remind` with the contents of [`supabase/functions/remind/index.ts`](supabase/functions/remind/index.ts), and turn off **Verify JWT** for it. It only sends for a call carrying the database's one-time pass, holds no secrets, and only contacts the browsers' own push services.
-3. In the app, open **Settings > Reminders** on each device. An iPhone needs Daybook on the home screen first.
+3. In the app, open **Settings > Reminders** on each device. An iPhone needs Little Dumpling on the home screen first.
 
 The app works out the next 30 days of reminders and hands the finished list to the database, which checks it once a minute. Message text is encrypted so only your browser can read it on the way.
 

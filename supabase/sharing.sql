@@ -1,4 +1,4 @@
--- Sharing for Daybook. Run setup.sql first, then this. Safe to run again.
+-- Sharing for Little Dumpling. Run setup.sql first, then this. Safe to run again.
 -- Nobody's own records are touched or opened up: shared things live here, apart, and only what someone chose to share is in it.
 
 -- Not reachable through the API: only the functions below can touch it, and each one checks who is asking.
@@ -72,6 +72,29 @@ create or replace function sharing.named(who uuid) returns text language sql sta
   select sealed.open(p.box) ->> 'name' from sharing.people p where p.user_id = who;
 $$;
 
+-- Tells someone about a change, if reminders.sql is set up and they want to know. A nudge that fails must never stop the change itself.
+create or replace function sharing.tell(who uuid, about text, title text, body text, wait interval) returns void language plpgsql set search_path = '' as $$
+begin
+  if to_regprocedure('reminders.nudge(uuid,text,text,text,interval)') is not null then perform reminders.nudge(who, 'shared:' || about, title, body, wait); end if;
+exception when others then raise warning 'nudge: %', sqlerrm;
+end $$;
+-- Everyone who can see a thing, except whoever changed it.
+create or replace function sharing.tell_all(thing uuid, me uuid, what text) returns void language plpgsql set search_path = '' as $$
+declare t sharing.things; p uuid;
+begin
+  select * into t from sharing.things x where x.id = tell_all.thing;
+  for p in select u from (select t.owner as u union select m.user_id from sharing.members m where m.thing = t.id) x where u <> me order by u loop
+    perform sharing.tell(p, t.id::text, sealed.open(t.box) ->> 'title', sharing.named(me) || what, interval '2 minutes');
+  end loop;
+end $$;
+-- Whoever can no longer see a thing isn't told about it either, even if a nudge was already waiting.
+create or replace function sharing.hush() returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if to_regclass('reminders.nudged') is not null then delete from reminders.waiting q where q.user_id = old.user_id and q.nudge and q.mark = sealed.mark(old.user_id, 'shared:' || old.thing); end if;
+  return null;
+end $$;
+create or replace trigger hush after delete on sharing.members for each row execute function sharing.hush();
+
 -- Everything you may see, or null when nothing changed since "seen". People are known by the link between you, never by account.
 create or replace function public.share_view(seen text default null) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
@@ -131,6 +154,7 @@ begin
   if (select count(*) from sharing.links l where me in (l.host, l.guest)) >= 20 or (select count(*) from sharing.links l where them in (l.host, l.guest)) >= 20 then return 'full'; end if;
   delete from sharing.invites i where i.user_id = them;
   insert into sharing.links (host, guest) values (them, me) on conflict do nothing;
+  perform sharing.tell(them, 'link', sharing.named(me) || ' used your code', 'Is it who you sent it to? Open Shared to say yes.', interval '0');
   return 'asked';
 end $$;
 
@@ -139,7 +163,11 @@ create or replace function public.share_answer(person uuid, yes boolean) returns
 language plpgsql security definer set search_path = '' as $$
 declare me uuid := sharing.me(); l sharing.links;
 begin
-  if yes then update sharing.links k set agreed = true where k.id = person and k.host = me; return; end if;
+  if yes then
+    update sharing.links k set agreed = true where k.id = person and k.host = me and not k.agreed returning * into l;
+    if l.id is not null then perform sharing.tell(l.guest, 'link', sharing.named(me) || ' said yes', 'You can share lists, notes and plans now.', interval '0'); end if;
+    return;
+  end if;
   delete from sharing.links k where k.id = person and me in (k.host, k.guest) returning * into l;
   if l.id is null then return; end if;
   delete from sharing.members m using sharing.things t where t.id = m.thing and ((t.owner = l.host and m.user_id = l.guest) or (t.owner = l.guest and m.user_id = l.host));
@@ -148,7 +176,7 @@ end $$;
 -- Makes or changes a note or list. "base" is the version you were looking at: if someone changed it meanwhile, nothing is overwritten and you get 0.
 create or replace function public.share_save(thing uuid, kind text, title text, body text, base int) returns int
 language plpgsql security definer set search_path = '' as $$
-declare me uuid := sharing.me(); now_at int; words bytea;
+declare me uuid := sharing.me(); now_at int; was text; words bytea;
 begin
   if coalesce(length(trim(share_save.title)), 0) not between 1 and 120 or coalesce(length(share_save.body), 60001) > 60000 then raise exception 'That’s too long to save'; end if;
   words := sealed.shut(jsonb_build_object('title', trim(share_save.title), 'body', share_save.body));
@@ -158,22 +186,25 @@ begin
     return coalesce(now_at, 0);
   end if;
   if not sharing.sees(me, share_save.thing) then raise exception 'Not found'; end if;
-  update sharing.things t set box = words, rev = t.rev + 1, edited = me, at = now() where t.id = share_save.thing and t.rev = base returning t.rev into now_at;
+  update sharing.things t set box = words, rev = t.rev + 1, edited = me, at = now() where t.id = share_save.thing and t.rev = base returning t.rev, t.kind into now_at, was;
+  if now_at is not null then perform sharing.tell_all(share_save.thing, me, case was when 'list' then ' renamed this list' when 'plan' then ' changed this plan' else ' changed this note' end); end if;
   return coalesce(now_at, 0);
 end $$;
 
 -- The owner picks who can see it, from people who are connected with them. The list replaces the one before.
 create or replace function public.share_with(thing uuid, people jsonb) returns void
 language plpgsql security definer set search_path = '' as $$
-declare me uuid := sharing.me(); picked uuid[];
+declare me uuid := sharing.me(); picked uuid[]; p uuid; called text;
 begin
-  perform 1 from sharing.things t where t.id = share_with.thing and t.owner = me for update;
+  select sealed.open(t.box) ->> 'title' into called from sharing.things t where t.id = share_with.thing and t.owner = me for update;
   if not found then raise exception 'Not found'; end if;
   -- Held until this is done, so someone who is being disconnected right now can't slip back in.
   select array_agg(x.other) into picked from (select case when l.host = me then l.guest else l.host end as other from sharing.links l
     where me in (l.host, l.guest) and l.agreed and l.id::text in (select jsonb_array_elements_text(people)) for share) x;
   delete from sharing.members m where m.thing = share_with.thing and m.user_id <> all (coalesce(picked, '{}'));
-  insert into sharing.members select share_with.thing, unnest(picked) on conflict do nothing;
+  for p in insert into sharing.members select share_with.thing, unnest(picked) on conflict do nothing returning user_id loop
+    perform sharing.tell(p, share_with.thing::text, called, sharing.named(me) || ' shared this with you', interval '1 minute');
+  end loop;
 end $$;
 
 -- The owner deletes it for everyone. Anyone else only takes themselves off it.
@@ -189,7 +220,7 @@ end $$;
 -- can no longer see are skipped, so one of them can't hold up the rest.
 create or replace function public.share_entries(ops jsonb) returns void
 language plpgsql security definer set search_path = '' as $$
-declare me uuid := sharing.me(); op jsonb; what uuid;
+declare me uuid := sharing.me(); op jsonb; what uuid; added uuid[] := '{}';
 begin
   if jsonb_typeof(ops) is distinct from 'array' or jsonb_array_length(ops) > 200 then raise exception 'Invalid changes'; end if;
   for op in select value from jsonb_array_elements(ops) with ordinality order by ordinality loop
@@ -200,10 +231,15 @@ begin
       continue when (select count(*) from sharing.entries e where e.thing = what) >= 300;
       if coalesce(length(trim(op ->> 'text')), 0) not between 1 and 200 then raise exception 'Invalid changes'; end if;
       insert into sharing.entries (thing, id, box, got) values (what, op ->> 'id', sealed.shut(jsonb_build_object('text', trim(op ->> 'text'))), coalesce((op ->> 'got')::boolean, false)) on conflict do nothing;
+      if found and what <> all (added) then added := added || what; end if;
     else update sharing.entries e set got = (op ->> 'got')::boolean where e.thing = what and e.id = op ->> 'id'; end if;
+  end loop;
+  foreach what in array added loop
+    update sharing.things t set edited = me, at = now() where t.id = what;
+    perform sharing.tell_all(what, me, ' added to this list');
   end loop;
 end $$;
 
-revoke all on function sharing.me(), sharing.sees(uuid, uuid), sharing.named(uuid) from public, anon, authenticated;
+revoke all on function sharing.me(), sharing.sees(uuid, uuid), sharing.named(uuid), sharing.tell(uuid, text, text, text, interval), sharing.tell_all(uuid, uuid, text), sharing.hush() from public, anon, authenticated;
 revoke all on function public.share_view(text), public.share_me(text, text), public.share_invite(boolean), public.share_join(text), public.share_answer(uuid, boolean), public.share_save(uuid, text, text, text, int), public.share_with(uuid, jsonb), public.share_leave(uuid), public.share_entries(jsonb) from public, anon;
 grant execute on function public.share_view(text), public.share_me(text, text), public.share_invite(boolean), public.share_join(text), public.share_answer(uuid, boolean), public.share_save(uuid, text, text, text, int), public.share_with(uuid, jsonb), public.share_leave(uuid), public.share_entries(jsonb) to authenticated;

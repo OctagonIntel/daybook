@@ -29,7 +29,7 @@ test('a copy with a password opens only with that password, and only unchanged',
   const text = JSON.stringify({ records: [{ id: 'a', type: 'plan', title: 'Dentist – é' }] }), file = await lockCopy(text, 'long enough');
   assert.ok(isLocked(file) && !isLocked(text) && !isLocked('{')); assert.ok(!file.includes('Dentist')); assert.equal(await openCopy(file, 'long enough'), text);
   await assert.rejects(openCopy(file, 'long enougH'), /password/); const f = JSON.parse(file); f.data = (f.data[0] === 'A' ? 'B' : 'A') + f.data.slice(1); await assert.rejects(openCopy(JSON.stringify(f), 'long enough'), /password/);
-  f.rounds = 1e12; await assert.rejects(openCopy(JSON.stringify(f), 'long enough'), /Daybook copy/);
+  f.rounds = 1e12; await assert.rejects(openCopy(JSON.stringify(f), 'long enough'), /Little Dumpling copy/);
 });
 test('shared things in a copy come back as your own, unless they are still shared', () => {
   const shared = [{ id: ID + '1', kind: 'list', title: 'Market', entries: [{ text: 'Eggs', got: true }, { text: 'Rice' }] }, { id: ID + '2', kind: 'note', title: 'N', body: 'words' }, { id: ID + '3', kind: 'plan', title: 'Dinner', body: writePlan({ date: '2027-01-09', time: '19:00' }) }, { id: 'bad', kind: 'note' }, null, { id: ID + '4', kind: 'plan', title: 'x', body: '{}' }];

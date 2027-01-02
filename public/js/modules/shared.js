@@ -25,7 +25,7 @@ const SAID = { asked: 'Done. They need to say yes before anything can be shared.
 function invites() {
   const code = h('input', { k: 'sharecode', 'aria-label': 'Their code', placeholder: 'ABCDE-FGHJK', maxlength: 20, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false' }), made = ui.sharecode && s.inviteUntil() && ui.sharecode;
   return h('div', { class: 'invites' },
-    made ? h('div', { class: 'codebox' }, h('p', {}, 'Send this to one person. They open Shared in their own Daybook and type it in.'), h('p', { class: 'code' }, `${made.slice(0, 5)}-${made.slice(5)}`),
+    made ? h('div', { class: 'codebox' }, h('p', {}, 'Send this to one person. They open Shared in their own Little Dumpling and type it in.'), h('p', { class: 'code' }, `${made.slice(0, 5)}-${made.slice(5)}`),
       h('p', { class: 'meta' }, `Works once, until ${clock(s.inviteUntil())}. You’ll be asked before they’re connected.`),
       h('div', { class: 'row' }, h('button', { class: 'primary', onclick: async () => { try { await navigator.clipboard.writeText(`${made.slice(0, 5)}-${made.slice(5)}`); toast('Code copied'); } catch { toast('Copying isn’t allowed here. Press and hold the code instead.'); } } }, 'Copy code'), h('button', { disabled: !!ui.sharing, onclick: () => busy(async () => { await s.ask('invite', { make: false }); ui.sharecode = ''; }) }, 'Cancel it')))
       : h('div', {}, h('button', { disabled: !!ui.sharing, onclick: () => busy(async () => { const r = await s.ask('invite', { make: true }); if (r) ui.sharecode = r.code; }) }, 'Invite someone'), s.inviteUntil() && h('p', { class: 'meta' }, 'You have a code waiting to be used. Making a new one cancels it.')),
@@ -49,11 +49,11 @@ const make = kind => busy(async () => {
   if (r) go({ sharedopen: id });
 });
 const planned = t => { const p = readPlan(t.body); return p ? `Plan, ${fmt(p.date, { weekday: 'short', day: 'numeric', month: 'short' })}` : 'Plan'; };
-const showPlan = t => { const p = readPlan(t.body); if (p) go({ view: 'calendar', mode: 'month', date: p.date, month: monthStart(p.date), edit: 'sh:' + t.id }); };
+const showPlan = t => { const p = readPlan(t.body); s.saw(t); if (p) go({ view: 'calendar', mode: 'month', date: p.date, month: monthStart(p.date), edit: 'sh:' + t.id }); };
 function overview() {
   const list = s.things();
   return [asks(), h('section', { class: 'block first' },
-    list.length ? h('ul', { class: 'list' }, list.map(t => h('li', {}, h('button', { class: 'itemtext', k: 'th' + t.id, onclick: () => (t.kind === 'plan' ? showPlan(t) : go({ sharedopen: t.id })) }, h('span', { class: 'title' }, t.title), h('span', { class: 'meta' }, [t.kind === 'list' ? (t.entries.length ? (left(t) ? `${left(t)} to get` : 'All done') : 'Empty list') : t.kind === 'plan' ? planned(t) : 'Note', who(t)].join(' · ')))))) : h('p', { class: 'empty' }, 'The table’s set for two, but it’s empty. Start a list or a note, then pick who sees it.'),
+    list.length ? h('ul', { class: 'list' }, list.map(t => h('li', {}, h('button', { class: 'itemtext', k: 'th' + t.id, onclick: () => (t.kind === 'plan' ? showPlan(t) : go({ sharedopen: t.id })) }, h('span', { class: 'title' }, t.title, s.isNew(t) && h('span', { class: 'newtag' }, 'New')), h('span', { class: 'meta' }, [s.changed(t) && `${t.edited} changed this`, t.kind === 'list' ? (t.entries.length ? (left(t) ? `${left(t)} to get` : 'All done') : 'Empty list') : t.kind === 'plan' ? planned(t) : 'Note', who(t)].filter(Boolean).join(' · ')))))) : h('p', { class: 'empty' }, 'The table’s set for two, but it’s empty. Start a list or a note, then pick who sees it.'),
     h('div', { class: 'row' }, h('button', { disabled: !!ui.sharing, onclick: () => make('list') }, 'New list'), h('button', { disabled: !!ui.sharing, onclick: () => make('note') }, 'New note')), h('p', { class: 'meta' }, 'To share a plan, tap it on your calendar and pick who it’s with.')), peopleList()];
 }
 
@@ -91,9 +91,10 @@ function one(t) {
 function view() {
   if (Date.now() - s.state.asked > 8000 && !s.state.busy) setTimeout(s.refresh, 0);
   const asked = ui.sharedopen && s.thing(ui.sharedopen), open = asked && asked.kind !== 'plan' && asked, page = (...kids) => h('div', { class: 'page sharedpage' }, !open && h('div', { class: 'bar' }, h('h2', {}, 'Shared')), s.state.error && !open && h('p', { class: 'meta', role: 'status' }, s.state.error), kids);
+  s.looking(); s.saw(open);
   if (!s.loaded()) return page(!s.state.error && h('p', { class: 'meta' }, 'One moment, pouring…'));
-  if (!s.mine()) return page(h('p', { class: 'lead' }, 'Keep a shopping list or a note together with someone you trust. They need their own Daybook login.'), h('p', { class: 'meta' }, 'Only what you pick is shared. Your ratings, plans, goals and everything else stay yours alone.'), nameForm(true));
+  if (!s.mine()) return page(h('p', { class: 'lead' }, 'Keep a shopping list or a note together with someone you trust. They need their own Little Dumpling login.'), h('p', { class: 'meta' }, 'Only what you pick is shared. Your ratings, plans, goals and everything else stay yours alone.'), nameForm(true));
   return page(open ? one(open) : overview());
 }
 s.watchShared(() => ui.view === 'shared' && enabled().some(m => m.id === 'shared'));
-register({ id: 'shared', name: 'Shared', about: 'One table for two: lists, notes and plans with people you trust.', view, actions: { 'shared.things': () => s.things() } });
+register({ id: 'shared', name: 'Shared', about: 'One table for two: lists, notes and plans with people you trust.', view, fresh: () => s.news() > 0, actions: { 'shared.things': () => s.things() } });

@@ -11,7 +11,7 @@ export async function lockCopy(text, pass) {
 export const isLocked = text => { try { return JSON.parse(text)?.daybook === 'locked'; } catch { return false; } };
 export async function openCopy(text, pass) {
   const f = JSON.parse(text);
-  if (!(f.rounds >= 1000 && f.rounds <= 5e6)) throw new Error('That file isn’t a Daybook copy.');
+  if (!(f.rounds >= 1000 && f.rounds <= 5e6)) throw new Error('That file isn’t a Little Dumpling copy.');
   try { return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: un64(f.iv) }, await keyFrom(pass, un64(f.salt), f.rounds), un64(f.data))); } catch { throw new Error('That password doesn’t open this copy.'); }
 }
 // Shared things come back as your own notes and plans, and only if the shared one is gone: restoring never changes anything for other people.
@@ -32,8 +32,8 @@ const BAD = new Set(['__proto__', 'constructor', 'prototype']);
 // A file could be anything: only well-formed records get through, within the same limits as the database.
 export function readCopy(text, stillThere) {
   let file;
-  try { file = JSON.parse(text); } catch { throw new Error('That file isn’t a Daybook copy.'); }
-  if (!Array.isArray(file?.records) || file.records.length > 200000) throw new Error('That file isn’t a Daybook copy.');
+  try { file = JSON.parse(text); } catch { throw new Error('That file isn’t a Little Dumpling copy.'); }
+  if (!Array.isArray(file?.records) || file.records.length > 200000) throw new Error('That file isn’t a Little Dumpling copy.');
   const good = file.records.filter(r => r && typeof r === 'object' && !Array.isArray(r) && typeof r.id === 'string' && r.id.length > 0 && r.id.length <= 300 && !BAD.has(r.id) && typeof r.type === 'string' && JSON.stringify(r).length < 99000);
   const own = good.length;
   good.push(...fromShared(file.shared, stillThere));

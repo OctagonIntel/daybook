@@ -1,4 +1,4 @@
--- Daybook database setup. Paste into Supabase > SQL Editor and run. Safe to run again, and it moves an older, readable table across.
+-- Little Dumpling database setup. Paste into Supabase > SQL Editor and run. Safe to run again, and it moves an older, readable table across.
 create extension if not exists pgcrypto with schema extensions;
 create extension if not exists supabase_vault with schema vault;
 
@@ -21,7 +21,7 @@ create sequence if not exists public.records_rev;
 do $$ begin
   if not exists (select 1 from vault.decrypted_secrets where name = 'daybook') then
     if exists (select 1 from sealed.records) then raise exception 'The daybook key is missing from Vault. Put it back before going on.'; end if;
-    perform vault.create_secret(encode(extensions.gen_random_bytes(32), 'hex'), 'daybook', 'Unlocks what people write in Daybook. Never delete this.');
+    perform vault.create_secret(encode(extensions.gen_random_bytes(32), 'hex'), 'daybook', 'Unlocks what people write in Little Dumpling. Never delete this.');
   end if;
 end $$;
 create or replace function sealed.key() returns text language plpgsql stable security definer set search_path = '' as $$

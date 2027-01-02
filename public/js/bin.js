@@ -11,7 +11,7 @@ async function choose(e) {
   e.target.value = '';
   if (!file) return;
   try {
-    if (file.size > 50e6) throw new Error('That file is too big to be a Daybook copy.');
+    if (file.size > 50e6) throw new Error('That file is too big to be a Little Dumpling copy.');
     const text = await file.text();
     if (isLocked(text)) ui.lockedcopy = text; else unpack(text);
   } catch (x) { ui.restoring = null; toast(x.message); }

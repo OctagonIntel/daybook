@@ -16,7 +16,7 @@ const field = (label, name, attrs, about, number) => h('label', { class: 'settin
 const card = (title, ...kids) => h('section', { class: 'card' }, title && h('h3', {}, title), kids);
 
 // A tiny calendar in the theme's own colours.
-const preview = t => { const p = paper(t, isDark()), heat = heatOf(t, isDark()); return h('span', { class: 'mock', 'aria-hidden': 'true', vars: { ground: p.ground, sheet: p.sheet, act: p.act, press: p.press } }, h('span', {}, [0, 2, 3, 4, 1, 3, 5, 4, 0, 3].map(n => h('i', n ? { vars: { c: heat[n - 1] } } : {}))), h('b')); };
+export const preview = t => { const p = paper(t, isDark()), heat = heatOf(t, isDark()); return h('span', { class: 'mock', 'aria-hidden': 'true', vars: { ground: p.ground, sheet: p.sheet, act: p.act, press: p.press } }, h('span', {}, [0, 2, 3, 4, 1, 3, 5, 4, 0, 3].map(n => h('i', n ? { vars: { c: heat[n - 1] } } : {}))), h('b')); };
 function looks() {
   const now = settings().theme || 'ember', own = theme();
   const color = (label, value, change) => h('label', { class: 'swatch' }, h('input', { type: 'color', k: 'own' + label, value, onchange: e => change(e.target.value) }), h('span', {}, label));
@@ -53,9 +53,9 @@ function pages() {
   return {
     looks: ['Look and feel', `Paint, paper and lettering. Now: ${theme().name}`, looks],
     words: ['Names and company', `What things are called, and how chatty ${baoName()} is`, () => [
-      card('Names', field('App name', 'title', { maxlength: 24, placeholder: 'Daybook' }), field('Your dumpling’s name', 'bao', { maxlength: 20, placeholder: 'Bao' })),
+      card('Names', field('App name', 'title', { maxlength: 24, placeholder: 'Little Dumpling' }), field('Your dumpling’s name', 'bao', { maxlength: 20, placeholder: 'Bao' })),
       card('Words for your days', h('div', { class: 'wordlist' }, LEVELS.map((l, i) => h('input', { class: `heat${i + 1}`, k: 'word' + i, maxlength: 12, 'aria-label': `Word for ${l}`, placeholder: l, value: words[i] || '', onchange: e => save({ words: LEVELS.map((_, j) => (j === i ? e.target.value.trim() : words[j] || '')) }) })))),
-      card(baoName(), h('div', { class: 'small-bao' }, bao('happy')), choice(`${baoName()} around the app`, 'pal', [['on', 'Lively'], ['still', 'Quiet'], ['off', 'Away']], 'on', 'Quiet keeps still and only talks when tapped.'), toggle('Celebrate when I finish something', !s.quiet, v => save({ quiet: !v }), 'Off shows a small message instead.'))]],
+      card(baoName(), h('div', { class: 'small-bao' }, bao('happy')), choice(`${baoName()} around the app`, 'pal', [['on', 'Lively'], ['still', 'Quiet'], ['off', 'Away']], 'on', 'Quiet keeps still and only talks when tapped.'), toggle('Celebrate when I finish something', !s.quiet, v => save({ quiet: !v }), 'Off shows a small message instead.'), h('button', { class: 'quiet', onclick: () => { ui.welcome = 1; requestRender(); scrollTo(0, 0); } }, 'Show the welcome again'))]],
     modules: ['Features and menu', `${enabled().length} of ${allModules().length} on the table`, () => [
       card('Features', h('p', { class: 'meta' }, 'Clear away what you don’t use. Nothing you saved is deleted, so you can always put it back.'), allModules().map(m => [
         toggle(moduleName(m), isOn(m), v => save({ off: { ...off, [m.id]: !v } }), m.about),

@@ -41,7 +41,7 @@ if (now) keep(wake(now));
 for (const e of ['visibilitychange', 'blur', 'focus', 'pagehide']) (e === 'visibilitychange' ? document : window).addEventListener(e, () => setTimeout(check, e === 'blur' ? 150 : 0));
 setInterval(() => {
   if (!now) return;
-  if (!now.paused && here() !== !!now.since) check(); // also catches another page inside Daybook
+  if (!now.paused && here() !== !!now.since) check(); // also catches another page inside Little Dumpling
   if (now.since) keep({ ...now, beat: Date.now() });
   const c = document.querySelector('.clock'), t = counted(now, Date.now());
   if (c) { c.textContent = face(t); document.querySelector('.steamer')?.style.setProperty('--steam', String(Math.min(1, t / (now.minutes * 60000 || 25 * 60000)))); }

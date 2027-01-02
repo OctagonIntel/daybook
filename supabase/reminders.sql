@@ -1,4 +1,4 @@
--- Notifications for Daybook. Run setup.sql first, then this, then deploy functions/remind. Safe to run again.
+-- Notifications for Little Dumpling. Run setup.sql first, then this, then deploy functions/remind. Safe to run again.
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
 
@@ -23,10 +23,15 @@ create table if not exists reminders.waiting (
 );
 do $$ begin
   if to_regclass('reminders.queue') is not null then
-    insert into reminders.waiting select q.user_id, sealed.mark(q.user_id, q.id), q.at, sealed.shut(jsonb_build_object('id', q.id, 'title', q.title, 'body', q.body, 'view', q.view)) from reminders.queue q;
+    insert into reminders.waiting (user_id, mark, at, box) select q.user_id, sealed.mark(q.user_id, q.id), q.at, sealed.shut(jsonb_build_object('id', q.id, 'title', q.title, 'body', q.body, 'view', q.view)) from reminders.queue q;
     drop table reminders.queue;
   end if;
 end $$;
+-- Nudges about shared things wait here too, but come from someone else's change, so your own list never replaces them.
+alter table reminders.waiting add column if not exists nudge boolean not null default false;
+-- Who wants those nudges, and whether they may name anything. "nudged" keeps them from coming too often.
+create table if not exists reminders.wants (user_id uuid primary key references auth.users (id) on delete cascade, shared boolean not null, hide boolean not null);
+create table if not exists reminders.nudged (user_id uuid not null references auth.users (id) on delete cascade, mark bytea not null, at timestamptz not null, primary key (user_id, mark));
 -- One-time passes. The sender only works for a call carrying one, so nobody else can use it.
 create table if not exists reminders.passes (pass text primary key, at timestamptz not null default now());
 create index if not exists waiting_by_time on reminders.waiting (at);
@@ -34,6 +39,8 @@ alter table reminders.keys enable row level security;
 alter table reminders.devices enable row level security;
 alter table reminders.waiting enable row level security;
 alter table reminders.passes enable row level security;
+alter table reminders.wants enable row level security;
+alter table reminders.nudged enable row level security;
 
 -- The key pair is made in your browser the first time; later devices use the same one.
 create or replace function public.reminder_key(fresh jsonb default null) returns text
@@ -68,11 +75,42 @@ begin
   if jsonb_typeof(items) is distinct from 'array' or jsonb_array_length(items) > 200 then raise exception 'Invalid list'; end if;
   perform pg_advisory_xact_lock(hashtextextended(sealed.me()::text, 1));
   if exists (select 1 from jsonb_array_elements(items) i where coalesce(length(i ->> 'id'), 999) >= 300 or coalesce(length(i ->> 'title'), 999) >= 200 or coalesce(length(i ->> 'body'), 999) >= 400 or coalesce(length(i ->> 'view'), 999) >= 40) then raise exception 'Invalid list'; end if;
-  delete from reminders.waiting q where q.user_id = sealed.me() and q.at > now(); -- anything already due is about to be sent
-  insert into reminders.waiting
+  delete from reminders.waiting q where q.user_id = sealed.me() and q.at > now() and not q.nudge; -- anything already due is about to be sent
+  insert into reminders.waiting (user_id, mark, at, box)
     select sealed.me(), sealed.mark(sealed.me(), i ->> 'id'), (i ->> 'at')::timestamptz, sealed.shut(jsonb_build_object('id', i ->> 'id', 'title', i ->> 'title', 'body', i ->> 'body', 'view', i ->> 'view')) from jsonb_array_elements(items) i
     where (i ->> 'at')::timestamptz between now() and now() + interval '60 days' on conflict do nothing;
 end $$;
+-- Your choice about nudges. Changing it drops the ones still waiting, so none goes out under the old choice.
+create or replace function public.reminder_wants(shared boolean, hide boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+declare me uuid := sealed.me();
+begin
+  if me is null then raise exception 'Not signed in'; end if;
+  if exists (select 1 from reminders.wants w where w.user_id = me and w.shared = reminder_wants.shared and w.hide = reminder_wants.hide) then return; end if;
+  insert into reminders.wants as w values (me, coalesce(reminder_wants.shared, false), coalesce(reminder_wants.hide, true)) on conflict (user_id) do update set shared = excluded.shared, hide = excluded.hide;
+  delete from reminders.waiting q where q.user_id = me and q.nudge;
+end $$;
+-- You've just looked, so nothing waiting is news any more.
+create or replace function public.reminder_seen() returns void
+language sql security definer set search_path = '' as $$
+  with gone as (delete from reminders.waiting q where q.user_id = sealed.me() and q.nudge returning q.user_id, q.mark)
+  delete from reminders.nudged n using gone where n.user_id = gone.user_id and n.mark = gone.mark;
+$$;
+-- Used by sharing.sql, never from outside. It waits a moment so a burst of changes is one nudge, and the same thing stays quiet for half an hour after.
+create or replace function reminders.nudge(who uuid, about text, title text, body text, wait interval) returns void
+language plpgsql set search_path = '' as $$
+declare w reminders.wants; m bytea := sealed.mark(who, about); due timestamptz;
+begin
+  select * into w from reminders.wants x where x.user_id = who;
+  if not coalesce(w.shared, false) or not exists (select 1 from reminders.devices d where d.user_id = who) then return; end if;
+  if w.hide then title := 'Little Dumpling'; body := 'Something shared has news'; end if;
+  due := greatest(now() + wait, (select n.at + interval '30 minutes' from reminders.nudged n where n.user_id = who and n.mark = m));
+  insert into reminders.waiting (user_id, mark, at, box, nudge) values (who, m, due, sealed.shut(jsonb_build_object('id', about, 'title', left(title, 120), 'body', left(body, 240), 'view', 'shared')), true) on conflict do nothing;
+  if found then insert into reminders.nudged as n values (who, m, due) on conflict (user_id, mark) do update set at = excluded.at; end if;
+end $$;
+revoke all on function reminders.nudge(uuid, text, text, text, interval) from public, anon, authenticated;
+revoke all on function public.reminder_wants(boolean, boolean), public.reminder_seen() from public, anon;
+grant execute on function public.reminder_wants(boolean, boolean), public.reminder_seen() to authenticated;
 revoke all on function public.reminder_key(jsonb), public.reminder_device(text, text, text), public.reminder_device_off(text), public.reminder_list(jsonb) from public, anon;
 grant execute on function public.reminder_key(jsonb), public.reminder_device(text, text, text), public.reminder_device_off(text), public.reminder_list(jsonb) to authenticated;
 
@@ -103,7 +141,7 @@ begin
     insert into reminders.passes (pass) values (ticket);
     perform net.http_post(url := 'https://ihltlqdlpqouadzsfjmt.supabase.co/functions/v1/remind', body := jsonb_build_object('pass', ticket, 'messages', messages), headers := '{"Content-Type": "application/json"}'::jsonb, timeout_milliseconds := 20000);
   end if;
-  if extract(hour from now()) = 3 and extract(minute from now()) = 0 then delete from cron.job_run_details where end_time < now() - interval '2 days'; end if;
+  if extract(hour from now()) = 3 and extract(minute from now()) = 0 then delete from cron.job_run_details where end_time < now() - interval '2 days'; delete from reminders.nudged where at < now() - interval '1 day'; end if;
 end $$;
 revoke all on function reminders.send_due() from public, anon, authenticated;
 select cron.schedule('daybook-reminders', '* * * * *', 'select reminders.send_due()');
