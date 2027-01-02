@@ -1,10 +1,11 @@
 // Study sessions: a clock that notices when you leave, Bao reading beside you, and a bun in the steamer for each session.
 import { register, all, on, get, set, newId, remove, h, svg, ui, settings, today, addDays, range, weekStart, fmt, toast, act, can, requestRender } from '../core.js';
 import { columns, tile } from './chart.js';
-import { bao, baoName } from './bao.js';
+import { bao, baoName, bun } from './bao.js';
 import { GLASSES } from '../bao-art.js';
 import { journeys, stepsOf } from './journeys.js';
 import { lift } from '../drag.js';
+import { played } from '../tricks.js';
 import { fresh, counted, leave, back, decide, pause, resume, wake, bake, BUNS, length } from './study-clock.js';
 
 // The running session stays on this device, so a closed app can pick it up again.
@@ -67,11 +68,6 @@ function finish() {
 }
 
 // ---------- pictures ----------
-export const bun = (b, hidden) => svg('svg', { viewBox: '0 0 60 50', class: 'bun' + (hidden ? ' secret' : ''), 'aria-hidden': 'true' },
-  svg('ellipse', { cx: 30, cy: 45, rx: 22, ry: 3, fill: '#000', opacity: 0.14 }),
-  svg('path', { d: 'M30 8c13 2 24 13 24 24 0 9-10 12-24 12S6 41 6 32C6 21 17 10 30 8z', fill: hidden ? 'currentColor' : b.dough }),
-  !hidden && svg('path', { d: 'M30 9c-2 5-6 8-11 10M30 9v11M30 9c2 5 6 8 11 10', fill: 'none', stroke: b.top, 'stroke-width': 2.4, 'stroke-linecap': 'round' }),
-  !hidden && svg('circle', { cx: 30, cy: 9, r: 3.2, fill: b.top }));
 const steamer = (share, open) => svg('svg', { viewBox: '0 0 120 96', class: 'steamer' + (open ? ' on' : ''), 'aria-hidden': 'true' },
   ...[40, 60, 80].map(x => svg('path', { class: 'steam', d: `M${x} 30c-5-7 5-10 0-18`, fill: 'none', stroke: 'currentColor', 'stroke-width': 3, 'stroke-linecap': 'round' })),
   svg('path', { d: 'M18 46c4-12 22-16 42-16s38 4 42 16z', fill: '#d9a55f' }), svg('path', { d: 'M55 30h10v-5H55z', fill: '#a9683b' }),
@@ -111,7 +107,7 @@ function baked() {
 }
 // Every bun you steamed can be given to Bao once. The shelf keeps its count either way: it's a collection, not a cupboard.
 const eaten = id => get('treats')?.[id] || 0;
-function feed(b, from, x, y) { const pic = bun(b); set('treats', { type: 'treats', [b.id]: eaten(b.id) + 1 }); document.dispatchEvent(new CustomEvent('bao-eats', { detail: { el: pic, at: { x, y }, bun: b.id } })); }
+function feed(b, from, x, y) { const pic = bun(b), was = played(get('play'), get('treats')); set('treats', { type: 'treats', [b.id]: eaten(b.id) + 1 }); document.dispatchEvent(new CustomEvent('bao-eats', { detail: { el: pic, at: { x, y }, bun: b.id, was } })); }
 function treat(b, n) {
   const left = n - eaten(b.id), pal = document.getElementById('pal'); if (left < 1 || !can('bao.on') || settings().pal === 'off') return bun(b);
   return h('button', { class: 'treat', k: 'treat' + b.id, 'aria-label': `Give ${baoName()} a ${b.name}, ${left} left`, onclick: e => { const r = e.currentTarget.getBoundingClientRect(); feed(b, e.currentTarget, r.left + r.width / 2, r.top + r.height / 2); },

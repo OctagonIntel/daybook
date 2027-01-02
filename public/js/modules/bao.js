@@ -1,6 +1,8 @@
 // Bao: a dumpling who walks your goals with you. Steps done on time earn something silly to wear.
 import { P, L, baoArt, DOUGHS, CHEEKS } from '../bao-art.js';
 import { occasion } from '../occasion.js';
+import { TRICKS, played, learned, upNext, perform } from '../tricks.js';
+import { BUNS } from './study-clock.js';
 import { register, all, get, set, newId, remove, h, svg, ui, settings, today, fmt, daysBetween, act, can, toast, requestRender } from '../core.js';
 
 // Drawn in a 100 x 100 box; the head's top is near y = 30. where: head, face or body.
@@ -55,6 +57,13 @@ export function bao(mood = 'happy', extra, label, hold, plain) {
   const wear = worn.map(w => ({ where: w.where, kids: w.art || [['g', { transform: 'translate(24 -12) scale(.52)' }, (w.strokes || []).map(k => L(k.d, k.c, k.w))]] }));
   return svg('svg', { viewBox: '0 -14 100 114', class: 'bao ' + mood, role: 'img', 'aria-label': label || baoName() }, ...build(baoArt({ mood, hold, worn: wear, ...looks() })));
 }
+
+export const plainBun = () => bun(BUNS.at(-1));
+export const bun = (b, hidden) => svg('svg', { viewBox: '0 0 60 50', class: 'bun' + (hidden ? ' secret' : ''), 'aria-hidden': 'true' },
+  svg('ellipse', { cx: 30, cy: 45, rx: 22, ry: 3, fill: '#000', opacity: 0.14 }),
+  svg('path', { d: 'M30 8c13 2 24 13 24 24 0 9-10 12-24 12S6 41 6 32C6 21 17 10 30 8z', fill: hidden ? 'currentColor' : b.dough }),
+  !hidden && svg('path', { d: 'M30 9c-2 5-6 8-11 10M30 9v11M30 9c2 5 6 8 11 10', fill: 'none', stroke: b.top, 'stroke-width': 2.4, 'stroke-linecap': 'round' }),
+  !hidden && svg('circle', { cx: 30, cy: 9, r: 3.2, fill: b.top }));
 
 // Someone else's picture: the same dumpling without your Bao's clothes.
 export const plainBao = mood => svg('svg', { viewBox: '0 -14 100 114', class: 'bao ' + mood, 'aria-hidden': 'true' }, ...build(baoArt({ mood, worn: [] })));
@@ -126,6 +135,16 @@ function studio() {
         }, 'Save drawing'))));
 }
 
+// What he can do so far. Tapping one shows it, on the big Bao at the top of the page.
+function trickList() {
+  const n = played(get('play'), get('treats')), can1 = learned(n), next = upNext(n), before = can1.at(-1)?.at || 0;
+  const show = t => { const box = document.querySelector('.meet'), stage = box.querySelector('.stage'); box.scrollIntoView({ block: 'nearest' }); document.getElementById('tricksay').textContent = t.say; if (!matchMedia('(prefers-reduced-motion: reduce)').matches) perform(stage, t.id, plainBun); };
+  return h('section', { class: 'block tricks' }, h('h3', {}, 'Tricks'),
+    h('p', { class: 'meta' }, can1.length ? 'Tap one to see it. Now and then he does one by himself.' : `Throw ${baoName()}, tickle him with three quick taps, or give him a bun. He learns as you play.`),
+    can1.length > 0 && h('div', { class: 'chips' }, can1.map(t => h('button', { k: 'trick' + t.id, onclick: () => show(t) }, t.name))), h('p', { id: 'tricksay', role: 'status' }),
+    next ? [h('div', { class: 'trickbar', 'aria-hidden': 'true' }, h('i', { vars: { done: `${Math.round(((n - before) / (next.at - before)) * 100)}%` } })), h('p', { class: 'meta' }, `${can1.length} of ${TRICKS.length} learned. ${next.at - n < 4 ? 'The next one is very close.' : 'A bit more play and he’ll have another.'}`)] : h('p', { class: 'meta' }, 'He knows them all. He’s insufferable about it.'));
+}
+
 // His page in Settings.
 export function baoPage(card, choice, toggle, save) {
   const s = settings(), dough = DOUGHS[s.dough] ? s.dough : 'plain', day = special(), name = baoName();
@@ -150,9 +169,10 @@ register({
     if (tab === 'room') return h('div', { class: 'page' }, h('div', { class: 'bar' }, h('h2', {}, baoName()), tabs), act('room.view'));
     if (tab === 'memory') return h('div', { class: 'page' }, h('div', { class: 'bar' }, h('h2', {}, baoName()), tabs), act('memory.view'));
     return h('div', { class: 'page' }, tabs && h('div', { class: 'bar' }, h('h2', {}, baoName()), tabs),
-      h('div', { class: 'meet' }, bao('happy', null, null, '', true), h('div', {}, !tabs && h('h2', {}, baoName()),
+      h('div', { class: 'meet' }, h('div', { class: 'stage' }, bao('happy', null, null, '', true)), h('div', {}, !tabs && h('h2', {}, baoName()),
         h('p', {}, have.length ? `Owns ${have.length} silly ${have.length === 1 ? 'thing' : 'things'}. Tap one to put it on or take it off.` : 'Owns nothing yet, and is fine about it.'),
         h('p', { class: 'meta' }, next ? 'Finish a goal step by its date and something new turns up.' : 'You’ve found every treasure. Draw some more!'))),
+      trickList(),
       (have.length > 0 || drawings.length > 0) && h('section', { class: 'block' }, h('h3', {}, 'Wardrobe'), h('div', { class: 'wardrobe' },
         have.map(t => card(t, svg('svg', { viewBox: { head: '15 -2 70 44', face: '22 38 56 34', body: '28 64 44 32' }[t.where], 'aria-hidden': 'true' }, ...nodes(t.art)))),
         drawings.map(d => card(d, sticker(d))))),

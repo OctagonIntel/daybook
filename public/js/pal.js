@@ -1,11 +1,12 @@
 // Bao around the app: walks to the tab you're on, reacts to what you log, keeps you company while things load.
 // Lives outside the pages, so nothing here is rebuilt when they are.
-import { h, act, requestRender, all, getAny, settings, today, fmt, link, waiting, watch, can, ui } from './core.js';
-import { bao, baoName, special, manner } from './modules/bao.js';
+import { h, act, requestRender, all, get, set, getAny, settings, today, fmt, link, waiting, watch, can, ui } from './core.js';
+import { bao, baoName, special, manner, plainBun } from './modules/bao.js';
 import { lift } from './drag.js';
 import { thrown, flight, TICKLED, TOSSED, EATEN } from './toss.js';
 import { plansOn, isDone } from './modules/plans.js';
 import { canTick } from './plan-dates.js';
+import { played, learned, perform } from './tricks.js';
 import { journeys, status, away } from './modules/journeys.js';
 
 const home = document.getElementById('pal'), calm = matchMedia('(prefers-reduced-motion: reduce)'), phone = matchMedia('(max-width: 860px)');
@@ -37,8 +38,14 @@ function talk(text, ms = 4800) {
   clearTimeout(talkTimer); talkTimer = setTimeout(() => { bubble.hidden = true; }, ms);
 }
 // A few quick taps in a row tickle him.
+const known = () => learned(played(get('play'), get('treats')));
+// Something he can do, if there's room to stand up for it.
+function trick(t, ms = 3200, sure = false) { if (!t || calm.matches || carried || falling || home.hidden || (!sure && home.classList.contains('tuck'))) return false; wake(); stand(ms); home.classList.add('tricking'); perform(body, t.id, plainBun).then(() => home.classList.remove('tricking')); return true; }
+// Every bit of play counts towards the next one. was: what he knew before.
+function grew(was) { const t = known().find(x => !was.some(y => y.id === x.id)); if (!t) return false; setTimeout(() => { feel('party', 4000); talk(`I learned something! ${t.name}: ${t.say}`, 6000); trick(t, 4500, true); }, 1500); return true; }
+function play() { const was = known(); set('play', { type: 'play', n: (get('play')?.n || 0) + 1 }); return grew(was); }
 let pokes = [];
-function tickled() { const t = Date.now(); pokes = [...pokes.filter(x => t - x < 1300), t]; if (pokes.length < 3) return false; wake(); feel('party', 2600); move('giggle'); if (pokes.length === 3 || pokes.length % 4 === 0) talk(pick(TICKLED), 3000); return true; }
+function tickled() { const t = Date.now(); pokes = [...pokes.filter(x => t - x < 1300), t]; if (pokes.length < 3) return false; wake(); feel('party', 2600); move('giggle'); if (pokes.length === 3 || pokes.length % 4 === 0) talk(pick(TICKLED), 3000); if (pokes.length === 3) play(); return true; }
 function tapped() {
   if (tickled()) return;
   wake(); move('boing');
@@ -116,7 +123,7 @@ function fall(dx, dy, fit, done) {
 }
 // Thrown: he flies, bounces off the sides, and comes down on whatever he meets first. path: where his feet are, every 16 ms.
 function fly(path, fit, done) {
-  const last = path.at(-1), turn = Math.sign(last.x - path[0].x || 1) * 360 * Math.max(1, Math.round(path.length / 70)), end = () => { falling = null; home.classList.remove('falling'); move('boing'); done(); };
+  const last = path.at(-1), turn = Math.sign(last.x - path[0].x || 1) * 360 * Math.max(1, Math.round(path.length / 70)) * (known().some(t => t.id === 'double') ? 2 : 1), end = () => { falling = null; home.classList.remove('falling'); move('boing'); done(); };
   home.classList.add('falling');
   const run = (falling = body.animate(path.map((p, i) => { const k = i / (path.length - 1); return { transform: `translate(${((p.x - last.x) / fit).toFixed(1)}px, ${((p.y - last.y) / fit).toFixed(1)}px) scale(${((1 + (fit - 1) * k) / fit).toFixed(3)}) rotate(${(turn * k).toFixed(0)}deg)` }; }), { duration: path.length * 16 })); run.onfinish = end;
 }
@@ -126,7 +133,7 @@ body.addEventListener('pointerdown', e => lift(e, { el: body, ghost: false, hold
   move(cx, cy) { trail.push({ x: cx, y: cy, t: performance.now() }); if (trail.length > 12) trail.shift(); home.style.setProperty('--cx', `${cx}px`); home.style.setProperty('--cy', `${cy}px`); },
   drop(cx, cy) {
     const v = calm.matches ? null : thrown(trail, performance.now()), edges = v && blocks().map(b => b.getBoundingClientRect()), path = v && flight({ x: cx, y: cy + 34 }, v, { left: 34, right: document.documentElement.clientWidth - 34, top: 76, floor: bar(), lands: (x, a, b) => { if (!edges.some(r => r.top > a && r.top <= b && x > r.left && x < r.right)) return null; const t = landing(x, a + 30); return t && t.b.top <= b ? t : null; } });
-    const say = () => { if (path && mode() === 'on' && Math.random() < 0.7) talk(pick(TOSSED), 3200); else if (!path && manner() === 'silly' && Math.random() < 0.6) talk(pick(['Nice view from here.', 'This is my block now.', 'Is this seat taken?', 'I can see your whole week.'])); };
+    const say = () => { if (path && play()) return; if (path && mode() === 'on' && Math.random() < 0.7) talk(pick(TOSSED), 3200); else if (!path && manner() === 'silly' && Math.random() < 0.6) talk(pick(['Nice view from here.', 'This is my block now.', 'Is this seat taken?', 'I can see your whole week.'])); };
     if (path) cx = path.at(-1).x;
     const feet = cy + 34, t = path ? path.on : landing(cx, feet); carried = false; home.classList.remove('carried'); readSpots();
     if (t) { spots[where()] = { i: blocks().indexOf(t.el), f: Math.min(0.98, Math.max(0.02, (t.at - t.b.left) / t.b.width)) }; keep(); perch(); const sat = () => { feel('happy'); perch(); say(); }; if (path) { path.push({ x: t.at, y: t.b.top + 3 }); return fly(path, t.fit, sat); } return fall(cx - t.at, feet - t.b.top - 3, t.fit, sat); }
@@ -216,12 +223,12 @@ setInterval(() => {
   if (document.hidden || home.hidden || job) return;
   const idle = Date.now() - lastSeen, late = new Date().getHours() >= 23 || new Date().getHours() < 5;
   if (idle > (late ? 30000 : 90000)) return mood === 'nap' || feel('nap');
-  if (lively() && !waiting() && Math.random() < 0.45) { move(pick(['peer', 'hop', 'wave'])); stand(2200); }
+  if (lively() && !waiting() && Math.random() < 0.45) { if (Math.random() < 0.4 && trick(pick(known()))) return; move(pick(['peer', 'hop', 'wave'])); stand(2200); }
 }, 15000);
 
 // A bun from the shelf: it flies over to him, and he eats it. detail: { el: the picture, at: where it was let go, bun: which kind }
-document.addEventListener('bao-eats', ({ detail: { el, at, bun } }) => {
-  wake(); stand(5000); home.classList.remove('tuck', 'duck'); const eat = () => { el.remove(); feel('happy', 3000); move('munch'); talk(EATEN[bun] || pick(EATEN.any), 4200); }; if (calm.matches) return eat();
+document.addEventListener('bao-eats', ({ detail: { el, at, bun, was } }) => {
+  wake(); stand(5000); home.classList.remove('tuck', 'duck'); const eat = () => { el.remove(); feel('happy', 3000); move('munch'); talk(EATEN[bun] || pick(EATEN.any), 4200); grew(learned(was)); }; if (calm.matches) return eat();
   const b = body.getBoundingClientRect(), dx = b.left + b.width / 2 - at.x, dy = b.top + b.height * 0.6 - at.y; el.classList.add('snack'); Object.assign(el.style, { left: `${at.x - 26}px`, top: `${at.y - 22}px` }); document.body.append(el);
   const up = Math.min(-60, dy / 2 - 90); el.animate([{ transform: 'none' }, { transform: `translate(${dx / 2}px, ${up}px) rotate(160deg)`, easing: 'ease-in' }, { transform: `translate(${dx}px, ${dy}px) rotate(340deg) scale(.45)` }], { duration: 720, easing: 'ease-out' }).onfinish = eat;
 });

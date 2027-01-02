@@ -899,3 +899,9 @@ input.picker { cursor: pointer; caret-color: transparent; } .datepick { min-widt
 #pal.falling { clip-path: none; z-index: 60; } .falling .palbody, .falling .palbody:hover { transition: none; }
 .treat, .treat:hover { padding: 0; min-height: 0; border: 0; background: none; border-radius: 12px; cursor: grab; touch-action: pan-y; } .treat.ghost { box-shadow: none !important; } .snack { position: fixed; z-index: 70; width: 52px; pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) { .giggle .bao { animation: giggle .16s ease-in-out 7 alternate; transform-origin: 50% 90%; } @keyframes giggle { from { transform: rotate(-7deg) scale(1.05, .96); } to { transform: rotate(7deg) scale(.97, 1.04); } } .treat:hover .bun { translate: 0 -3px; transition: translate .15s; } }
+
+/* Tricks */
+.stage { position: relative; flex: none; } .prop { position: absolute; left: 33%; top: 12%; width: 34%; z-index: 2; pointer-events: none; }
+.trickbar { height: 8px; border-radius: 4px; background: var(--press); overflow: hidden; margin: 14px 0 6px; } .trickbar i { display: block; width: var(--done, 0); height: 100%; border-radius: 4px; background: var(--act); } #tricksay { margin: 12px 0 0; } #tricksay:empty { display: none; }
+#pal.tricking .palbody { translate: 0 4%; } #pal.perched.tricking .palbody { translate: none; }
+@media (forced-colors: active) { .trickbar { border: 1px solid; } .trickbar i { forced-color-adjust: none; } }
