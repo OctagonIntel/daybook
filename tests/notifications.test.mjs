@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import vm from 'node:vm';
 import { read } from '../public/js/talk.js';
-import { KINDS } from '../public/js/remind-plan.js';
+import { KINDS, leftOn } from '../public/js/remind-plan.js';
 
 const source = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8'), pub = f => new URL('../public/' + f, import.meta.url);
 function worker(old = [], windows = []) {
@@ -50,4 +50,16 @@ test('a title with a date or time is a plan, and feelings are not', () => {
   const a = r('Dentist Friday 3pm'); assert.deepEqual([a.do, a.title, a.time, a.date], ['plan', 'Dentist', '15:00', '2027-01-08'].map((x, i) => (i === 3 ? a.date : x))); assert.equal(new Date(a.date).getUTCDay(), 5);
   const b = r('Dinner with Sam tomorrow at 19:30'); assert.deepEqual([b.do, b.title, b.date, b.time], ['plan', 'Dinner with Sam', '2027-01-02', '19:30']);
   for (const t of ['I was sad at 3pm', 'I’m so tired today', 'today was good', 'purple monkey', 'hello', 'what’s on tomorrow?']) assert.notEqual(r(t).do, 'plan', t);
+});
+test('the icon counts what is left, and a reminder keeps it right while the app is closed', async () => {
+  const left = leftOn('2027-01-02', { plans: d => (d === '2027-01-02' ? [{ id: 'a' }, { id: 'b' }] : []), done: p => p.id === 'a', steps: [{ date: '2027-01-02' }, { date: '2027-01-02', done: true }, { date: '2027-01-03' }] }, 3);
+  assert.deepEqual(left, { '2027-01-02': 2, '2027-01-03': 1, '2027-01-04': 0 });
+  const d = new Date(), here = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+  for (const [kept, want] of [[{ [here]: 3 }, 3], [{ '2020-01-01': 5 }, 'none'], [null, 'none'], ['broken', undefined]]) {
+    const on = {}, shown = []; let badge, job;
+    const self = { addEventListener: (k, f) => { on[k] = f; }, skipWaiting() {}, registration: { scope: 'https://x.test/', getNotifications: async () => [], showNotification: async t => shown.push(t) }, clients: {} };
+    vm.runInNewContext(source, { self, URL, Response, Request, Set, Date, navigator: { setAppBadge: async n => { badge = n; }, clearAppBadge: async () => { badge = 'none'; } }, caches: { open: async () => ({ match: async k => (k === 'left' && kept ? new Response(kept === 'broken' ? '{' : JSON.stringify(kept)) : undefined) }) } });
+    on.push({ data: { json: () => ({ title: 'Hi', tag: 'morning:x' }) }, waitUntil: p => { job = p; } }); await job;
+    assert.equal(badge, want); assert.deepEqual(shown, ['Hi']);
+  }
 });

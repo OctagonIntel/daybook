@@ -41,3 +41,5 @@ export function schedule({ today, now, saved, what, days = 30 }) {
 // The same notification without saying what it is about.
 const VAGUE = { plan: 'Something you planned is coming up', morning: 'Your list for today is ready', step: 'A goal step is close', cycle: 'A heads-up for the days ahead', fertile: 'A heads-up for the days ahead' };
 export const discreet = n => { const say = VAGUE[n.id.split(':')[0]]; return say ? { ...n, title: 'Little Dumpling', body: say } : n; };
+// How much is left on each of the coming days, for the number on the app icon: things to tick off and goal steps due. Only numbers, no names.
+export const leftOn = (from, what, days = 14) => Object.fromEntries(Array.from({ length: days }, (_, i) => addDays(from, i)).map(d => [d, what.plans(d).filter(p => !what.done(p, d)).length + what.steps.filter(s => s.date === d && !s.done).length]));
