@@ -1,7 +1,7 @@
 // The shell: calendar, year heat map, day panel, settings. Modules fill in the rest.
 import { h, svg, ui, mount, requestRender, enabled, moduleName, settings, today, addDays, addMonths, monthStart, monthEnd, weekStart, range, fmt, link, sync, waiting, signOut, set, get, act, can, toast, settle } from './core.js';
 import { signIn, withCode, finish, handBack } from './cloud.js';
-import { say, startReset, resetting, resetPage, takeLink } from './reset.js';
+import { say, startReset, resetting, resetPage, takeLink, lostApp, spareForm } from './reset.js';
 import { applyLooks } from './looks.js';
 import { settingsPage, preview } from './settings-page.js';
 import { welcoming, welcomePage } from './welcome.js';
@@ -141,13 +141,14 @@ function calendarPage() {
     !year && h('div', { class: 'beneath' }, can('memory.card') && act('memory.card'), comingUp()));
 }
 
-async function leave() { ui.leaving = false; ui.view = 'calendar'; ui.chat = null; ui.sharecode = ui.sharedopen = ui.sharesaid = ui.noteopen = ''; await turnOff(); signOut(); }
+async function leave() { ui.leaving = ui.sparing = false; ui.setpage = ''; ui.view = 'calendar'; ui.chat = null; ui.sharecode = ui.sharedopen = ui.sharesaid = ui.noteopen = ''; await turnOff(); await signOut(); }
 
 function signInPage() {
   const email = h('input', { k: 'email', type: 'email', autocomplete: 'username', required: true, value: ui.mail || '' });
   const password = h('input', { k: 'password', type: 'password', autocomplete: 'current-password', required: true });
   if (ui.second) {
     const code = h('input', { k: 'signcode', class: 'code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 7, required: true });
+    if (ui.sparing) return h('main', { class: 'signin' }, bao('happy'), h('h1', {}, 'Use your spare code'), spareForm(ui.second, async pass => { finish(pass); ui.second = null; link.state = 'connecting'; await sync(); }));
     return h('main', { class: 'signin' }, bao('happy'), h('h1', {}, 'One more step'), h('p', {}, 'Type the code from your authenticator app.'), h('form', {
       onsubmit: async e => {
         e.preventDefault(); if (ui.signing) return; ui.signError = ''; ui.signing = true; const digits = code.value.replace(/\D/g, ''); requestRender();
@@ -155,7 +156,7 @@ function signInPage() {
         ui.signing = false; requestRender();
       },
     }, h('label', {}, 'Code', code), h('button', { class: 'primary', disabled: !!ui.signing }, ui.signing ? 'Checking…' : 'Sign in')), ui.signError && h('p', { class: 'error', role: 'alert' }, ui.signError),
-    h('button', { class: 'quiet', onclick: () => { handBack(ui.second); ui.second = null; ui.signError = ''; requestRender(); } }, 'Use another account'), h('p', { class: 'meta' }, 'Lost your authenticator app? The person who gave you your login can help you back in.'));
+    h('button', { class: 'quiet', onclick: () => { handBack(ui.second); ui.second = null; ui.signError = ''; requestRender(); } }, 'Use another account'), lostApp());
   }
   return h('main', { class: 'signin' }, bao('happy'), h('h1', {}, 'Sign in to Little Dumpling'),
     h('form', {
@@ -209,8 +210,8 @@ function app() {
   if (hello) return welcomePage(preview);
   const views = enabled().filter(m => m.view && (!m.needs || has(m.needs))), title = settings().title || 'Little Dumpling';
   if (!ui.started && link.state !== 'connecting') { ui.started = true; if (ui.view === 'calendar' && settings().start) ui.view = settings().start; }
-  document.title = title;
   const view = views.find(m => m.id === ui.view), here = view?.id || (['settings', 'more'].includes(ui.view) || (ui.view === 'rate' && has('rating')) ? ui.view : 'calendar');
+  const named = view ? moduleName(view) : { settings: 'Settings', more: 'More', rate: 'Rate the day' }[here]; document.title = named ? `${named} – ${title}` : title;
   // Each page gets a place in the browser's history, so the phone's Back button goes back a page instead of closing the app.
   const inside = (here === 'notes' ? ui.noteopen : here === 'shared' ? ui.sharedopen : here === 'settings' ? ui.setpage : '') || '';
   if (history.state?.view !== here || (history.state?.open || '') !== inside) history[placed ? 'pushState' : 'replaceState']({ view: here, open: inside }, '');
@@ -223,6 +224,7 @@ function app() {
   const status = { online: n ? 'Saving…' : '', offline: n ? `Offline. ${n} ${n === 1 ? 'change' : 'changes'} saved here` : 'Offline', error: link.error }[link.state] ?? 'Warming the pot…';
   const more = () => h('div', { class: 'page' }, h('div', { class: 'bar' }, h('h2', {}, 'More')), h('div', { class: 'moregrid' }, rest.map(m => h('button', { onclick: () => open(m.id) }, icon(m.id), h('strong', {}, moduleName(m)), h('span', { class: 'meta' }, m.about), dot(fresh(m)))), h('button', { onclick: () => open('settings') }, icon('settings'), h('strong', {}, 'Settings'), h('span', { class: 'meta' }, 'Paint, paper, names and the quiet machinery.'))));
   return h('div', { class: 'shell' },
+    h('button', { class: 'skip', onclick: () => { const m = document.querySelector('main'); m.tabIndex = -1; m.focus(); } }, 'Skip to the page'),
     h('header', { class: 'top' }, h('h1', {}, title), h('nav', { 'aria-label': 'Main' }, tab('calendar', 'Calendar'), menu.map((m, i) => tab(m.id, moduleName(m), i > 2 ? 'wideonly' : '', fresh(m))), h('button', { class: 'phoneonly', 'aria-current': here === 'more' || here === 'settings' || rest.some(m => m.id === here) ? 'page' : null, onclick: () => open('more') }, icon('more'), h('span', {}, 'More'), dot(rest.some(fresh)))),
       h('div', { class: 'topend' }, h('span', { class: 'status ' + link.state, role: 'status' }, status), has('search') && h('button', { class: 'looking', 'aria-label': 'Search', title: 'Search', 'aria-current': here === 'search' ? 'page' : null, onclick: () => { ui.findopen = false; open('search'); } }, icon('search')), tab('settings', 'Settings', 'wideonly'))),
     h('main', {}, view ? view.view() : here === 'settings' ? settingsPage(leave) : here === 'more' ? more() : here === 'rate' ? quickRate() : calendarPage()));

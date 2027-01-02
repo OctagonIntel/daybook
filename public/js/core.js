@@ -22,14 +22,14 @@ const heavy = id => id.startsWith('pic:');
 const light = (o, id, data) => (heavy(id) && data && shelf.has(id, data) ? { ...o, data: undefined } : o);
 function persist() {
   const records = { ...local.records };
-  for (const id in records) if (heavy(id)) { const r = records[id]; if ('data' in r) { shelf.put(id, r.data, persist); records[id] = light(r, id, r.data); } }
+  for (const id in records) if (heavy(id)) { const r = records[id]; if (!r.type) shelf.put(id, '', persist); else if ('data' in r) { shelf.put(id, r.data, persist); records[id] = light(r, id, r.data); } }
   const outbox = local.outbox.map(op => (op.patch.data && op.patch.data === local.records[op.id]?.data ? { ...op, patch: light(op.patch, op.id, op.patch.data) } : op));
   try { localStorage.setItem(KEY, JSON.stringify({ ...local, records, outbox })); } catch { /* storage full or blocked: still syncs while open */ }
 }
 // Puts the pictures back where they belong when the app opens. If some are gone, everything is fetched again.
 const filled = shelf.all().then(kept => {
   let gone = false;
-  for (const [id, r] of Object.entries(local.records)) if (heavy(id) && !('data' in r)) { if (kept.has(id)) r.data = kept.get(id); else gone = true; }
+  for (const [id, r] of Object.entries(local.records)) if (heavy(id) && r.type && !('data' in r)) { if (kept.has(id)) r.data = kept.get(id); else gone = true; }
   for (const op of local.outbox) if (heavy(op.id) && op.patch.type && !('data' in op.patch) && kept.has(op.id)) op.patch.data = kept.get(op.id);
   if (gone) local.rev = 0;
   if (kept.size) { version++; index = null; requestRender(); }
@@ -130,14 +130,24 @@ export async function signOut() {
   shelf.clear();
   local = blank();
   changed();
+  document.dispatchEvent(new CustomEvent('signed-out'));
   setLink('locked');
+}
+// The server has just erased everything but the login, so this device starts again from what is left there. Still signed in.
+export async function startOver() {
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith('daybook') && k !== 'daybook-auth') localStorage.removeItem(k); } catch { /* blocked */ }
+  shelf.clear();
+  local = { ...blank(), owner: local.owner };
+  changed();
+  document.dispatchEvent(new CustomEvent('signed-out'));
+  await refresh();
 }
 setInterval(() => { if (!document.hidden && ['online', 'offline', 'error'].includes(link.state)) sync(); }, 10000);
 addEventListener('online', sync);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
 export const waiting = () => local.outbox.length;
 export const everything = () => Object.values(local.records); // deleted ones too
-export const exportData = more => JSON.stringify({ exported: new Date().toISOString(), records: Object.values(local.records), ...more }, null, 1);
+export const exportData = more => JSON.stringify({ exported: new Date().toISOString(), records: Object.values(local.records).filter(r => r.type), ...more }, null, 1);
 
 // ---------- DOM ----------
 export function h(tag, props, ...kids) {
@@ -180,7 +190,7 @@ const keyOf = el => el.dataset.k || el.tagName + (el.getAttribute('aria-label') 
 // Screens are rebuilt on every change, so movement is added afterwards: whatever changed slides or pops from how it was.
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const MOVES = '.meter,.walker,.walked,.racebar i';
-let just = null, lastView;
+let just = null, lastView, lastPlace;
 addEventListener('change', e => { if (e.target.type === 'checkbox') { just = e.target.dataset.k; navigator.vibrate?.(10); } }, true);
 const snap = () => ({ moves: [...root.querySelectorAll(MOVES)].map(el => el.getAttribute('style')), on: new Set([...root.querySelectorAll('[aria-pressed=true]')].map(keyOf)) });
 function animate(was) {
@@ -200,6 +210,7 @@ function render() {
   for (const el of root.querySelectorAll('input[data-k],textarea[data-k],select[data-k]')) if (el.type !== 'checkbox' && el.value !== el._initial) drafts.set(el.dataset.k, el.value);
   const a = document.activeElement;
   const focus = a && root.contains(a) ? { key: keyOf(a), s: a.selectionStart, e: a.selectionEnd } : null;
+  const place = [ui.view, ui.noteopen, ui.sharedopen, ui.setpage].join('|');
   let screen;
   order = null; drawing = true;
   try { screen = renderApp(); } finally { drawing = false; }
@@ -207,11 +218,14 @@ function render() {
   for (const el of root.querySelectorAll('[data-k]')) if (drafts.has(el.dataset.k)) el.value = drafts.get(el.dataset.k);
   if (focus) {
     const el = [...root.querySelectorAll('button,input,textarea,select,a')].find(x => keyOf(x) === focus.key);
+    // On a new page, whoever uses the keyboard or a screen reader starts at its title rather than at the very top again.
+    if (!el && place !== lastPlace) { const t = (root.querySelector('main h2, main h1') || root.querySelector('main')); t?.setAttribute('tabindex', '-1'); t?.focus({ preventScroll: true }); }
     if (el) {
       el.focus({ preventScroll: true });
       if (typeof focus.s === 'number') try { el.setSelectionRange(focus.s, focus.e); } catch { /* not a text field */ }
     }
   }
+  lastPlace = place;
   animate(was);
 }
 // Mark a field as committed so its text isn't carried over as a draft.

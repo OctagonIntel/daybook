@@ -3,6 +3,7 @@
 import * as cloud from './cloud.js';
 import { requestRender, link, toast } from './core.js';
 import { readPlan } from './plan-share.js';
+import { sweepPictures } from './shared-pics.js';
 
 const KEY = 'daybook-shared', blank = owner => ({ owner, tag: '', view: null, queue: [], drafts: {} });
 const me = () => cloud.user()?.id || '';
@@ -64,7 +65,7 @@ export async function refresh() {
       }
       const v = await cloud.share('view', { seen: box().view ? box().tag : null });
       if (me() !== owner) return;
-      if (v) { const { tag, ...view } = v, old = box().seen; Object.assign(box(), { tag, view, seen: Object.fromEntries(view.things.filter(t => !old || t.id in old).map(t => [t.id, old ? old[t.id] : t.at])) }); }
+      if (v) { const { tag, ...view } = v, old = box().seen; Object.assign(box(), { tag, view, seen: Object.fromEntries(view.things.filter(t => !old || t.id in old).map(t => [t.id, old ? old[t.id] : t.at])) }); sweepPictures(view.things, box().drafts); }
       if (v || state.error) { state.error = ''; keep(); }
     } while (again);
   } catch (e) { const said = explain(e); if (!e.signedOut && state.error !== said) { state.error = said; requestRender(); } } finally { state.busy = false; }

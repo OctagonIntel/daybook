@@ -65,7 +65,8 @@ export const nameNote = n => n.title?.trim() || (readNote(n.body).lines.map(l =>
 export const joinNotes = (a, b) => { const x = readNote(a), y = readNote(b); return writeNote({ look: y.look, lines: [...x.lines, line(), ...y.lines] }); };
 export const picsIn = text => [...new Set(readNote(text).lines.filter(l => l.t === 'i' && isBlock(l)).map(l => l.x.id))];
 export const addPics = (text, ids) => { const d = readNote(text), lines = d.lines.length === 1 && !isBlock(d.lines[0]) && !size(d.lines[0]) ? [] : d.lines; return writeNote({ ...d, lines: closed([...lines, ...ids.map(id => block('i', { id })).filter(Boolean)]) }); };
-export const withoutPics = text => { const d = readNote(text); return writeNote({ ...d, lines: closed(d.lines.filter(l => l.t !== 'i')) }); };
+// The same note with other pictures in their place. One that isn't in the list is left out.
+export const swapPics = (text, to) => { const d = readNote(text); return writeNote({ ...d, lines: closed(d.lines.flatMap(l => (l.t !== 'i' || !isBlock(l) ? [l] : to.has(l.x.id) ? [block('i', { ...l.x, id: to.get(l.x.id) })] : []))) }); };
 export const ticks = text => { const l = readNote(text).lines.filter(x => 'kx'.includes(x.t)); return { all: l.length, done: l.filter(x => x.t === 'x').length }; };
 
 // ---------- changes. Places are { l, c }: which line, and how many letters in. ----------

@@ -75,7 +75,7 @@ test('there is no way around the functions, and none for visitors', async () => 
   for (const t of ['people', 'invites', 'tries', 'links', 'things', 'members', 'entries']) for (const role of ['authenticated', 'anon']) await assert.rejects(as(role, B, `select * from sharing.${t}`), /permission denied/);
   await assert.rejects(as('authenticated', B, `select sharing.sees('${A}', '${NOTE}')`), /permission denied/);
   const fns = (await pg.query(`select p.oid::regprocedure::text f, p.prosecdef d, p.proconfig::text c from pg_proc p where p.proname like 'share\\_%'`)).rows;
-  assert.equal(fns.length, 9);
+  assert.equal(fns.length, 11);
   for (const { f, d, c } of fns) { assert.ok(d && /search_path/.test(c), f); assert.equal((await pg.query(`select has_function_privilege('anon', '${f}', 'execute') x`)).rows[0].x, false, f); }
   await assert.rejects(run('', 'view'), /Not signed in/);
   await as('authenticated', A, 'select public.apply_ops($1)', [JSON.stringify([{ id: 'diary', patch: { note: 'private' } }])]);

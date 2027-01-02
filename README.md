@@ -33,7 +33,7 @@ Works on your phone and computer, online or off.
 | 🎯 **Goals** | The long road with its stops marked, and small targets that count themselves. |
 | 🍜 **Food and meals** | A weekly menu, a meal library, what’s in the cupboard and what to buy. |
 | 📖 **Study and training** | A study clock with company, and a log for anything from a walk to a proper sweat. |
-| 🤝 **Sharing** | Notes, lists and plans with people you connect with, and nothing else. A quiet nudge tells you when they change something. |
+| 🤝 **Sharing** | Notes with their pictures, lists and plans with people you connect with, and nothing else. A quiet nudge tells you when they change something. |
 | 📊 **Insights** | What your own numbers say, week by week or over the year. |
 | 🌙 **Cycle** | Periods, phases and forecasts. Off until you switch it on. |
 | 🥟 **Bao** | Chats, remembers, cheers, and keeps the kettle on. He is not an AI. |
@@ -46,6 +46,7 @@ Anything you don’t use can be switched off in Settings.
 - 🧩 **Scrambled before it’s stored.** The database tables show nothing readable.
 - 🚫 **No adverts, no tracking, no cookies, no AI.**
 - 💾 **Take it with you.** Download everything in one file, with a password if you like.
+- 🚪 **Leave whenever you want.** Change your email, sign out a lost phone, erase everything or delete your account, all from Settings.
 
 [`privacy.html`](public/privacy.html) says in plain words what is stored and who can see it.
 
@@ -59,7 +60,10 @@ Little Dumpling is a static site. Supabase handles sign-in and stores the data, 
 4. **Connect the app.** Copy the project URL and the **publishable** key into [`public/js/config.js`](public/js/config.js), and put the same URL in the `connect-src` rule in [`public/index.html`](public/index.html). These two are safe to publish. Never use a secret or `service_role` key.
 5. **Publish.** Push to GitHub, then set **Settings > Pages > Source** to **GitHub Actions**. Each push to `main` runs the tests and publishes the `public` folder. Free GitHub accounts need the repo to be public for this. To keep it private, connect it to another static host and serve `public`.
 6. **Forgotten passwords.** Under **Authentication > URL Configuration**, set the site address to where you published Little Dumpling, ending in `/`. Supabase’s own email service only writes to members of your Supabase team, two an hour, so connect an email sender under **Authentication > Emails > SMTP Settings** before you invite anyone else. To show a code as well, which helps on an iPhone, add `{{ .Token }}` to the reset email.
-7. **Phone.** Open the site, sign in, and choose **Add to Home Screen**.
+7. **Looking after your own account.** Run all of [`supabase/reminders.sql`](supabase/reminders.sql), [`supabase/sharing.sql`](supabase/sharing.sql) and then [`supabase/account.sql`](supabase/account.sql). The last one lets people see their devices, keep a spare code, erase everything and delete their account without asking you.
+8. **Phone.** Open the site, sign in, and choose **Add to Home Screen**.
+
+Ready for company? Follow [Inviting someone](docs/inviting.md).
 
 <details>
 <summary><strong>Reminders (optional)</strong></summary>
@@ -75,7 +79,7 @@ The app works out the next 30 days of reminders and hands the finished list to t
 <details>
 <summary><strong>Sharing (optional)</strong></summary>
 
-In the **SQL Editor**, run all of [`supabase/sharing.sql`](supabase/sharing.sql). Each person needs their own login, made by you as in step 2 above, so sign-ups stay closed. Two people connect with a code that works once within a day, and the person who made it confirms. After that, notes, lists and plans are shared one by one. Shared things live in their own private area of the database, reached only through functions that check who is asking; nobody's own records are opened up (`tests/sharing.test.mjs`).
+In the **SQL Editor**, run all of [`supabase/sharing.sql`](supabase/sharing.sql). Each person needs their own login, made by you: see [Inviting someone](docs/inviting.md). Sign-ups stay closed. Two people connect with a code that works once within a day, and the person who made it confirms. After that, notes, lists and plans are shared one by one. Shared things live in their own private area of the database, reached only through functions that check who is asking; nobody's own records are opened up (`tests/sharing.test.mjs`).
 
 </details>
 
@@ -96,7 +100,8 @@ select * from sealed.look('<user id>', 'why this is needed');  -- each use is wr
 - The page only runs its own scripts, never builds HTML from text, and refuses to run inside another site.
 - Deleted things wait in **Settings > Account > Recently deleted** until you empty it.
 - Keep sign-ups closed in Supabase, and use two-step sign-in on your Supabase and GitHub accounts: whoever controls those controls the app.
-- **Two-step sign-in** is in **Settings > Account**. The database enforces it through `sealed.me()` in `setup.sql`, so after updating, run `setup.sql`, `reminders.sql` and `sharing.sql` again, in that order. Someone who loses their authenticator app needs you to remove it from their user in Supabase, under **Authentication > Users**.
+- **Two-step sign-in** is in **Settings > Account**. The database enforces it through `sealed.me()` in `setup.sql`, so after updating, run `setup.sql`, `reminders.sql`, `sharing.sql` and `account.sql` again, in that order. Turning it on gives a spare code that works once if the authenticator app is lost. Someone without one needs you to remove the app from their user in Supabase, under **Authentication > Users**.
+- Deleting an account or erasing everything asks for the password again, and a code if two-step sign-in is on. The database checks that this happened in the last ten minutes (`supabase/account.sql`, `tests/account.test.mjs`).
 - Photos in notes are made smaller on the device before they’re saved, without the place and time hidden in them. They’re stored scrambled, like everything else.
 
 </details>

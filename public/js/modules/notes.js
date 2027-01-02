@@ -2,10 +2,11 @@
 // day of your calendar, and can be handed over to Shared.
 import { register, all, on, get, set, put, newId, remove, h, svg, ui, fmt, toast, requestRender, enabled, can, act, today } from '../core.js';
 import { pad, preview, lookClass, closePad } from '../note-pad.js';
-import { nameNote, plainNote, ticks, writeNote, line, picsIn, addPics, withoutPics, newTable } from '../note-doc.js';
+import { nameNote, plainNote, ticks, writeNote, line, picsIn, addPics, swapPics, newTable } from '../note-doc.js';
 import { shrink, drawSheet } from '../pictures.js';
 import * as s from '../sharing.js';
-import { bao, sticker } from './bao.js';
+import { picture, sendPicture } from '../shared-pics.js';
+import { bao, ownDrawings, asPicture } from './bao.js';
 
 // Pictures are kept beside the note they're in. One that was taken out goes to the bin when you leave the note, and one that came back
 // from the bin is put at the end of its note when you open it. New ones are left alone for a while: the note itself may still be on its way.
@@ -28,7 +29,6 @@ addEventListener('pagehide', flush);
 document.addEventListener('signed-out', () => { wait = null; closePad(); });
 
 const addPic = (note, data) => { const id = newId('pic'); set(id, { type: 'pic', note, at: new Date().toISOString(), ...data }); return id; };
-const copyDrawing = (note, d) => addPic(note, { strokes: true, data: JSON.stringify({ w: 100, h: 100, strokes: d.strokes || [] }) });
 async function photo(note, file) { try { return addPic(note, await shrink(file)); } catch { toast('That picture couldn’t be opened here'); return null; } }
 async function draw(note, id) { const data = await drawSheet(id && get(id)?.data); if (!data) return null; if (id) { set(id, { type: 'pic', strokes: true, data }); return id; } return addPic(note, { strokes: true, data }); }
 
@@ -47,19 +47,21 @@ const sharing = () => enabled().some(m => m.id === 'shared');
 async function share(n) {
   flush(); n = get(n.id);
   if (!s.mine() || !s.people().some(p => p.state === 'on')) { toast('Connect with someone on the Shared page first'); ui.view = 'shared'; ui.sharedopen = ''; return requestRender(); }
-  const pics = picsIn(n.body).length;
+  // Its pictures go along under new names, so the shared note and your own never get in each other's way.
+  const to = new Map(picsIn(n.body).filter(p => get(p)?.data).map(p => [p, newId('pic')])), id = crypto.randomUUID();
+  if (to.size > 60) return toast('A shared note can hold 60 pictures. This one has more.');
   ui.sharing = true; requestRender();
-  const id = crypto.randomUUID(), r = await s.ask('save', { thing: id, kind: 'note', title: nameNote(n).slice(0, 120), body: pics ? withoutPics(n.body) : n.body || '', base: 0 });
+  let done = await s.ask('save', { thing: id, kind: 'note', title: nameNote(n).slice(0, 120), body: to.size ? swapPics(n.body, to) : n.body || '', base: 0 });
+  if (done && to.size) try { for (const [from, as] of to) await sendPicture(id, as, get(from)); await s.refresh(); } catch (e) { done = null; await s.ask('leave', { thing: id }); toast(`Nothing was shared: the pictures didn’t get through. ${s.explain(e)}`); }
   ui.sharing = false;
-  if (!r) return requestRender();
+  if (!done) return requestRender();
   ui.noteopen = ''; closePad();
-  // Pictures can't be shared yet, so a note that has some stays here as well.
-  if (pics) toast('The words are shared. Pictures stay in your own note.'); else remove([n.id], 'Moved to Shared. Now pick who sees it.');
+  remove([n.id, ...picsOf(n.id).map(p => p.id)], 'Moved to Shared. Now pick who sees it.');
   ui.view = 'shared'; ui.sharedopen = id; requestRender(); scrollTo(0, 0);
 }
 const pinned = n => n.date && fmt(n.date, { weekday: 'short', day: 'numeric', month: 'short' });
-function box(key, title, body, pin, foot, open) {
-  const p = preview(body, get), named = title || nameNote({ body });
+function box(key, title, body, pin, foot, open, pic = get) {
+  const p = preview(body, pic), named = title || nameNote({ body });
   return h('li', { class: p.look.box ? `box-${p.look.box}` : '' }, h('button', { class: `notecard ${lookClass(p.look)} ${p.cover ? 'covered' : ''}`, k: 'nc' + key, onclick: open }, p.cover, h('span', { class: 'inside' }, h('span', { class: 'title' }, pin && h('span', { class: 'pin', 'aria-label': 'Pinned' }, '●'), named),
     h('span', { class: 'peek', 'aria-hidden': 'true' }, title || !p.words ? p.body : p.body.slice(1)), h('span', { class: 'when' }, foot))));
 }
@@ -68,15 +70,15 @@ const card = n => { const t = ticks(n.body); return box(n.id, n.title, n.body, n
 const empty = n => !n.title?.trim() && !plainNote(n.body).replace(/[☐☑•|\s]/g, '');
 function leave(n) { flush(); const now = get(n.id); if (now && empty(now)) { const binned = new Date().toISOString(), pics = picsOf(n.id); put(...[now, ...pics].map(x => ({ id: x.id, patch: { deleted: true, ...(pics.length ? { binned } : {}) } }))); } go(''); }
 function one(n) {
-  const saved = wait?.id === n.id ? { ...n, ...wait.patch } : n, mine = can('bao.on') ? all('drawing').map(d => ({ ...d, face: () => sticker(d) })) : [];
+  const saved = wait?.id === n.id ? { ...n, ...wait.patch } : n;
   const day = h('input', { type: 'date', k: 'nd' + n.id, value: n.date || '', 'aria-label': 'Show on a day', onchange: e => { flush(); set(n.id, { date: e.target.value }); toast(e.target.value ? `You’ll find it on ${fmt(e.target.value, { weekday: 'long', day: 'numeric', month: 'long' })}` : 'Taken off the calendar'); } });
   return h('div', { class: 'page notepage' }, h('div', { class: 'notebar' }, h('button', { class: 'quiet back', onclick: () => leave(n) }, '‹ Notes'), h('span', { class: 'meta', role: 'status' }, 'Saves itself')),
     pad(n.id, saved.body || '', {
       label: 'Note', hint: 'Jot something down…', max: 60000, day: n.date || today(), stay: () => ui.view === 'notes' && ui.noteopen === n.id, change: body => later(n.id, { body }), leave: flush, title: { value: saved.title || '', change: title => later(n.id, { title }) },
-      pics: { get, photo: f => photo(n.id, f), draw: id => draw(n.id, id), mine: () => mine, copy: d => copyDrawing(n.id, d) },
+      pics: { get, photo: f => photo(n.id, f), draw: id => draw(n.id, id), mine: ownDrawings, copy: d => addPic(n.id, asPicture(d)) },
       plan: can('plans.add') && ((title, date) => { if (!title) return toast('Put the cursor on a line with words first'); act('plans.add', { title: title.slice(0, 120), date }); toast(`“${title.slice(0, 40)}” is planned for ${fmt(date, { weekday: 'long', day: 'numeric', month: 'long' })}`); }),
     }),
-    h('div', { class: 'notefoot' }, h('div', { class: 'ondays' }, h('label', {}, h('span', {}, 'Show on a day'), day), n.date && h('button', { class: 'quiet', onclick: () => { flush(); set(n.id, { date: '' }); } }, 'Not on a day')), h('div', { class: 'row' }, h('button', { class: 'quiet', 'aria-pressed': String(!!n.pin), onclick: () => { flush(); set(n.id, { pin: !n.pin }); } }, n.pin ? 'Unpin' : 'Pin to the top'), sharing() && h('button', { class: 'quiet', disabled: !!ui.sharing, onclick: () => share(n) }, 'Share'),
+    h('div', { class: 'notefoot' }, h('div', { class: 'ondays' }, h('label', {}, h('span', {}, 'Show on a day'), day), n.date && h('button', { class: 'quiet', onclick: () => { flush(); set(n.id, { date: '' }); } }, 'Not on a day')), h('div', { class: 'row' }, h('button', { class: 'quiet', 'aria-pressed': String(!!n.pin), onclick: () => { flush(); set(n.id, { pin: !n.pin }); } }, n.pin ? 'Unpin' : 'Pin to the top'), sharing() && h('button', { class: 'quiet', disabled: !!ui.sharing, onclick: () => share(n) }, ui.sharing ? 'Sharing…' : 'Share'),
       h('button', { class: 'quiet', onclick: async () => { flush(); const x = get(n.id); try { await navigator.clipboard.writeText([x.title, plainNote(x.body)].filter(Boolean).join('\n\n')); toast('Copied'); } catch { toast('Copying isn’t allowed here'); } } }, 'Copy text'), h('button', { class: 'quiet', onclick: () => { flush(); const x = get(n.id); remove([n.id, ...picsOf(n.id).map(p => p.id)], 'Note put in the bin'); ui.noteopen = ''; if (x) closePad(); requestRender(); scrollTo(0, 0); } }, 'Delete'))));
 }
 const WAYS = [['note', 'Blank page', 'M6 3h9l4 4v14H6zM15 3v4h4'], ['list', 'Checklist', 'M4 6h4v4H4zM4 15h4v4H4zM12 8h8M12 17h8'], ['draw', 'Drawing', 'M4 20l1-5L16 4l4 4L9 19zM14 6l4 4'], ['photo', 'Picture', 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.500 9h.1'], ['table', 'Table', 'M4 5h16v14H4zM4 10h16M10 5v14M15 5v14']];
@@ -87,12 +89,14 @@ function view() {
   return h('div', { class: 'page notespage' }, h('div', { class: 'bar' }, h('h2', {}, 'Notes')),
     h('div', { class: 'ways', role: 'group', 'aria-label': 'Start a new note' }, WAYS.map(([k, name, d]) => h('button', { k: 'way' + k, onclick: () => start(k) }, sign(d), h('span', {}, name)))),
     list.length ? h('ul', { class: 'notegrid' }, list.map(card)) : h('div', { class: 'emptyscene' }, bao('nap'), h('p', {}, 'A clean page and a pot of tea.'), h('p', { class: 'meta' }, 'Lists, doodles, half-ideas, that thing you’ll forget by lunch. Every note can have its own paper, lettering and pictures.')),
-    theirs.length > 0 && h('section', { class: 'block' }, h('h3', {}, 'Shared with others'), h('ul', { class: 'notegrid' }, theirs.map(t => box('s' + t.id, t.title, t.body, false, t.mine ? t.with.join(', ') || 'Only you, for now' : `From ${t.owner}`, () => { ui.view = 'shared'; ui.sharedopen = t.id; requestRender(); scrollTo(0, 0); })))));
+    theirs.length > 0 && h('section', { class: 'block' }, h('h3', {}, 'Shared with others'), h('ul', { class: 'notegrid' }, theirs.map(t => box('s' + t.id, t.title, t.body, false, t.mine ? t.with.join(', ') || 'Only you, for now' : `From ${t.owner}`, () => { ui.view = 'shared'; ui.sharedopen = t.id; requestRender(); scrollTo(0, 0); }, id => picture(t, id))))));
 }
 register({
   id: 'notes', name: 'Notes', about: 'A notepad with pictures, drawings, tables and your choice of paper.', view,
   // On the calendar: the notes you put on this day.
   day: date => [on('note', date).length > 0 && h('ul', { class: 'notegrid' }, on('note', date).map(n => { const c = card(n); c.firstChild.addEventListener('click', () => { ui.view = 'notes'; requestRender(); }); return c; })), h('div', { class: 'row' }, h('button', { onclick: () => { ui.view = 'notes'; start('note', { date }); } }, 'Write a note for this day'))],
   brief: date => on('note', date).map(nameNote).join(', '), urgent: date => on('note', date).length > 0,
-  actions: { 'notes.list': () => all('note'), 'notes.open': id => { ui.view = 'notes'; go(id); } },
+  actions: { 'notes.list': () => all('note'), 'notes.open': id => { ui.view = 'notes'; go(id); },
+    // Your own copy of a note someone shares. pics: what's in it, { id, strokes, data, w, h }.
+    'notes.keep': ({ title, body, pics }) => { const id = begin('', { title }), to = new Map(pics.map(({ id: p, ...data }) => [p, addPic(id, data)])); set(id, { body: swapPics(body, to) }); return id; } },
 });
