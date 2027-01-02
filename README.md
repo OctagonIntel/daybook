@@ -58,7 +58,8 @@ Daybook is a static site. Supabase handles sign-in and stores the data, and each
 3. **Close sign-ups.** In the **Authentication** sign-in settings, turn off new user sign-ups, and raise the minimum password length for the Email provider.
 4. **Connect the app.** Copy the project URL and the **publishable** key into [`public/js/config.js`](public/js/config.js), and put the same URL in the `connect-src` rule in [`public/index.html`](public/index.html). These two are safe to publish. Never use a secret or `service_role` key.
 5. **Publish.** Push to GitHub, then set **Settings > Pages > Source** to **GitHub Actions**. Each push to `main` runs the tests and publishes the `public` folder. Free GitHub accounts need the repo to be public for this. To keep it private, connect it to another static host and serve `public`.
-6. **Phone.** Open the site, sign in, and choose **Add to Home Screen**.
+6. **Forgotten passwords.** Under **Authentication > URL Configuration**, set the site address to where you published Daybook, ending in `/`. Supabase’s own email service only writes to members of your Supabase team, two an hour, so connect an email sender under **Authentication > Emails > SMTP Settings** before you invite anyone else. To show a code as well, which helps on an iPhone, add `{{ .Token }}` to the reset email.
+7. **Phone.** Open the site, sign in, and choose **Add to Home Screen**.
 
 <details>
 <summary><strong>Reminders (optional)</strong></summary>
