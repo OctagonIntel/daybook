@@ -81,13 +81,44 @@ export const stop = t => /^(stop|cancel|quit|exit|enough|end|forget it|never ?mi
 // ---------- reading a sentence ----------
 const list = t => t.split(/,|;|\band\b|&|\+/).map(x => x.replace(/^(some|a|an|the|more)\s+/, '').trim()).filter(Boolean);
 const SPORTS = [[/\b(ran|run|running|jog|jogged|jogging)\b/, 'Run'], [/\b(gym|weights|lifted|lifting|workout|worked out|trained)\b/, 'Gym'], [/\b(walk|walked|walking)\b/, 'Walk'], [/\b(swam|swim|swimming)\b/, 'Swim'], [/\byoga\b/, 'Yoga'], [/\b(hike|hiked|hiking)\b/, 'Hike'], [/\b(cycle|cycled|cycling|biked|bike ride)\b/, 'Cycling'], [/\b(climb|climbed|climbing)\b/, 'Climbing']];
+// ---------- the details of an event ----------
+const WEEKDAY = DAYS.map(d => `${d}|${d.slice(0, 3)}${d === 'tuesday' ? '|tues' : d === 'thursday' ? '|thur|thurs' : ''}`).join('|'), MONTH = MONTHS.map(m => `${m}|${m.slice(0, 3)}`).join('|'), COUNT = '\\d{1,3}|an?|one|two|three|four|five|six|seven|eight|nine|ten', UNIT = { day: 'daily', week: 'weekly', month: 'monthly', year: 'yearly' };
+const gone = (text, m) => `${text.slice(0, m.index)} ${text.slice(m.index + m[0].length)}`.replace(/\s+/g, ' ').trim(), dayNo = w => DAYS.findIndex(d => d.startsWith(w.slice(0, 3)));
+const hhmm = (h, m, ap) => { let n = Number(h); if (ap === 'pm' && n < 12) n += 12; if (ap === 'am' && n === 12) n = 0; return n * 60 + Number(m || 0); }, asTime = n => `${pad(Math.floor(n / 60))}:${pad(n % 60)}`;
+// Finds how often, how long and until when. Gives only what was said: { repeat, every, on, end, mins, days, time, date, allday } and the rest of the words.
+export function details(text, now) {
+  const out = {}; let m;
+  const take = re => { m = text.match(re); if (m) text = gone(text, m); return m; };
+  // "from monday to friday", "3-7 january"
+  if ((m = text.match(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s?(?:-|–|to|till|until)\\s?(\\d{1,2})(?:st|nd|rd|th)?(?: of)? (${MONTH})\\b`)))) { const a = when(`${m[1]} ${m[3]}`, now), b = when(`${m[2]} ${m[3]}`, now), n = a && b ? (Date.parse(b.date) - Date.parse(a.date)) / 864e5 : -1; if (n > 0 && n < 60) { text = gone(text, m); Object.assign(out, { date: a.date, days: n + 1 }); } }
+  else if ((m = text.match(new RegExp(`\\bfrom ((?:${WEEKDAY})|today|tomorrow|\\d{1,2}(?:st|nd|rd|th)?(?: of)? (?:${MONTH})) (?:to|till|until|through) ((?:${WEEKDAY})|\\d{1,2}(?:st|nd|rd|th)?(?: of)? (?:${MONTH}))\\b`)))) { const a = when(m[1], now), b = a && when(m[2], now); let n = b ? (Date.parse(b.date) - Date.parse(a.date)) / 864e5 : 0; if (n < 0 && /^[a-z]+$/.test(m[2])) n += 7; if (n > 0 && n < 60) { text = gone(text, m); Object.assign(out, { date: a.date, days: n + 1 }); } }
+  if (take(/\b(?:every|each) (?:working day|weekday|week day)s?\b|\bon weekdays\b/)) out.repeat = 'weekdays';
+  else if (take(new RegExp(`\\b(?:(?:every|each) (?=(?:${WEEKDAY}))|on (?=(?:${DAYS.join('|')})s))((?:${WEEKDAY})s?(?:(?:,| and|, and| &) (?:${WEEKDAY})s?)*)\\b`))) {
+    const on = [...new Set(m[1].split(/,|\band\b|&/).map(x => dayNo(x.trim())).filter(n => n >= 0))].sort();
+    let date = now; while (!on.includes(weekday(date))) date = addDays(date, 1); Object.assign(out, { repeat: 'weekly', date, ...(on.length > 1 && { on }) }); }
+  else if (take(/\bevery (other|second|two|three|four|six|\d{1,2}) (day|week|month|year)s?\b/)) Object.assign(out, { repeat: UNIT[m[2]], every: num(m[1]) || 2 });
+  else if (take(/\b(?:every ?day|each day|daily)\b/)) out.repeat = 'daily'; else if (take(/\b(?:(?:every|each|once a) week|weekly)\b/)) out.repeat = 'weekly'; else if (take(/\b(?:(?:every|each|once a) month|monthly)\b/)) out.repeat = 'monthly'; else if (take(/\b(?:(?:every|each|once a) year|yearly|annually)\b/)) out.repeat = 'yearly';
+  if (take(/\ball[- ]day(?: long)?\b/)) out.allday = true;
+  // "3-5pm", "from 14:00 to 15:30"
+  const span = text.match(new RegExp(`\\b(from |between |at )?(\\d{1,2})(?:[:.](\\d\\d))?\\s?(am|pm)?\\s?(?:-|–|to|till|until|and)\\s?(\\d{1,2})(?:[:.](\\d\\d))?\\s?(am|pm)?\\b(?! (?:${MONTH})\\b)`));
+  if (span && (span[1] || span[3] || span[4] || span[6] || span[7])) { let a = hhmm(span[2], span[3], span[4]), b = hhmm(span[5], span[6], span[7]); if (!span[4] && span[7] === 'pm' && a < 720 && a + 720 < b) a += 720; if (!span[4] && !span[7] && a < 420) a += 720; if (b <= a && !span[7]) b += 720; if (a < 1440 && b < 1440 && b > a) { text = gone(text, span); Object.assign(out, { time: asTime(a), end: asTime(b) }); } }
+  if (!out.end && take(/\b(?:until|till) (\d{1,2})(?:[:.](\d\d))?\s?(am|pm)?\b/)) { const n = hhmm(m[1], m[2], m[3]); out.end = asTime((!m[3] && !m[2] && n < 420 ? n + 720 : n) % 1440); }
+  if (take(/\b(?:for )?(?:an hour and a half|1\.5 (?:hours|h)\b|one and a half hours)/)) out.mins = 90; else if (take(/\b(?:for )?half an hour\b/)) out.mins = 30;
+  else if (take(new RegExp(`\\bfor (${COUNT}) (hour|hr|minute|min|day|week)s?\\b`)) || take(/\b(?:for )?(\d{1,3})\s?(h|hr|hour|m|min|minute)s?\b/)) { const n = num(m[1]), u = m[2]; if (u === 'day' || u === 'week') out.days = Math.min(60, n * (u === 'week' ? 7 : 1)); else out.mins = Math.min(1439, n * (u[0] === 'h' ? 60 : 1)); }
+  return { ...out, rest: text };
+}
+// The part of the day, when someone answers in words.
+export const partOfDay = t => [[/\bbreakfast\b/, '08:00'], [/\bmorning\b/, '09:00'], [/\b(lunch|noon|midday)\b/, '12:00'], [/\bafternoon\b/, '15:00'], [/\b(dinner|supper|evening)\b/, '19:00'], [/\b(tonight|night)\b/, '20:00']].find(([re]) => re.test(t))?.[1] || '';
+export const addMinutes = (time, n) => { const t = Number(time.slice(0, 2)) * 60 + Number(time.slice(3)) + n; return t >= 1440 ? '23:59' : asTime(t); };
 const spell = t => t.charAt(0).toUpperCase() + t.slice(1);
 // "dentist on friday at 3pm" to a title, a date and a time.
 function plain(rest, now) {
+  const x = details(rest, now); rest = x.rest;
   const d = when(rest, now); if (d) rest = d.rest;
-  const c = clock(rest); if (c) rest = c.rest;
+  const c = !x.time && clock(rest); if (c) rest = c.rest;
+  const time = x.time || c?.time || '', end = x.end && (!time || x.end > time) ? x.end : time && x.mins ? addMinutes(time, x.mins) : '', more = Object.fromEntries(Object.entries({ end, mins: !time && x.mins, repeat: x.repeat, every: x.every, on: x.on, days: x.days, allday: x.allday }).filter(([, v]) => v));
   rest = rest.replace(/^(a |an |to )+/, '').replace(/\s+(on|at|by|for|to|in)$/, '').replace(/\s+(?:to|in|on) (?:my |the )?(?:calendar|plans?|diary)$/, '').trim();
-  return { title: rest.length > 1 ? rest : '', date: d ? d.date : now, time: c?.time || '', dated: !!d };
+  return { title: rest.length > 1 ? rest : '', date: x.date || (d ? d.date : now), time, dated: !!(d || x.date), ...more };
 }
 // What a sentence asks for: { do, ... }. things: { steps, plans, goals }, each [{ id, title, also }]. raw keeps your capitals for titles.
 export function read(raw, { now, things = {}, levels = [] }) {
@@ -114,12 +145,12 @@ export function read(raw, { now, things = {}, levels = [] }) {
   if (!ask && /^i(?:'ve| have)? ?(just |already |finally )?\w+(ed|nt|ght|d)\b/.test(t)) { const got = find(t.replace(/^i(?:'ve| have)? ?/, ''), open, 0.66); if (got[0]) return { do: 'done', item: got[0], others: got.slice(1, 4), text: t, unsure: true }; }
   if ((m = t.match(/^(?:remind me(?: to| about)?|remember to|don't let me forget(?: to)?|plan|schedule|add|book|put|i need to|i have to|i must|i should|i've got to|i gotta)\s+(.+)/))) {
     const p = plain(m[1], now);
-    if (p.title) return { do: 'plan', title: keep(p.title), date: p.date, time: p.time, dated: p.dated };
+    if (p.title) return { do: 'plan', ...p, title: keep(p.title) };
   }
   if (/\b(dark|light) (mode|theme)\b/.test(t)) return { do: 'mode', mode: /\bdark\b/.test(t) ? 'dark' : 'light' };
   if ((m = t.match(/^(?:go to|open|show me|take me to)\s+(?:the |my )?(calendar|goals|food|insights|meals|training|study|settings|wardrobe)\b/))) return { do: 'go', to: m[1] };
   for (const [id, re] of QUESTIONS) if (re.test(t)) return { do: 'ask', id, date: when(t, now)?.date, goal: find(t.replace(/\b(when|how|long|until|till|days|is|are|my|goal|exam|going|progress)\b/g, ''), things.goals || [])[0] };
-  const bare = !ask && !/^(i|i'm|im|i've|i'll|it|it's|that|this|today|yesterday|my|we|you|he|she|they)\b/.test(t) && plain(t, now), made = bare && bare.title && (bare.dated || bare.time) && { do: 'plan', title: keep(bare.title), date: bare.date, time: bare.time, dated: bare.dated };
+  const bare = !ask && !/^(i|i'm|im|i've|i'll|it|it's|that|this|today|yesterday|my|we|you|he|she|they)\b/.test(t) && plain(t, now), made = bare && bare.title && (bare.dated || bare.time) && { do: 'plan', ...bare, title: keep(bare.title) };
   if (made && made.time) return made;
   for (const [id, re] of CHAT) if (re.test(t)) return { do: 'chat', id };
   if (made) return made;

@@ -63,3 +63,9 @@ test('the icon counts what is left, and a reminder keeps it right while the app 
     assert.equal(badge, want); assert.deepEqual(shown, ['Hi']);
   }
 });
+
+test('the early reminders and notes have pictures and buttons too, and “In an hour” leaves the app what it needs', async () => {
+  for (const kind of ['soon', 'note']) { const w = worker(); await w.fire('push', push({ title: 'T', body: 'B', tag: kind + ':x' })); const [n] = w.shown; assert.ok(existsSync(pub(n.icon)), kind); assert.deepEqual(JSON.parse(JSON.stringify(n.actions.map(a => a.action))), ['later', 'open']); }
+  const w = worker(); await w.fire('notificationclick', { action: 'later', notification: { tag: 'soon:p:d1:2027-01-02', title: 'Dentist', body: 'Tomorrow', data: { view: 'calendar' }, close() {} } });
+  const { act, tag, title, body, view } = JSON.parse(await w.store.get('tapped').text()); assert.deepEqual([act, tag, title, body, view], ['later', 'soon:p:d1:2027-01-02', 'Dentist', 'Tomorrow', 'calendar']);
+});

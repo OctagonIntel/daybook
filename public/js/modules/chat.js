@@ -1,8 +1,8 @@
 // Talking to Bao, and the weekly check-in. Words are matched in talk.js; this file looks things up and makes the changes.
-import { register, all, get, getAny, set, put, newId, settle, h, ui, settings, today, addDays, addMonths, monthEnd, weekStart, range, fmt, act, can, counting, requestRender } from '../core.js';
+import { register, all, get, getAny, set, put, newId, settle, h, ui, settings, today, addDays, addMonths, monthStart, monthEnd, weekStart, range, fmt, act, can, counting, requestRender } from '../core.js';
 import { bao, baoName, earned, rewardSince } from './bao.js';
-import { plansOn, eventsOn, isDone } from './plans.js';
-import { canTick } from '../plan-dates.js';
+import { plansOn, eventsOn, isDone, openPlan, planBy } from './plans.js';
+import { canTick, tidyWhen, first, inWords } from '../plan-dates.js';
 import { journeys, stepsOf, status, away } from './journeys.js';
 import { ratingOf, levelName, LEVELS } from './rating.js';
 import { pointsOn } from './training.js';
@@ -11,7 +11,7 @@ import { length } from './study-clock.js';
 import { topics, GAMES, MORE, JOKES } from '../smalltalk.js';
 import { facts, known, hold, erase, say, taste, enjoy } from './memory.js';
 import { learn, recall, swap } from './memory-read.js';
-import { read, level, yes, no, skip, stop, clean, when, block, LINES } from '../talk.js';
+import { details, partOfDay, addMinutes, clock, read, level, yes, no, skip, stop, clean, when, block, LINES } from '../talk.js';
 
 const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const dayName = d => (d === today() ? 'today' : d === addDays(today(), 1) ? 'tomorrow' : d === addDays(today(), -1) ? 'yesterday' : fmt(d, { weekday: 'long', ...(Math.abs(Date.parse(d) - Date.parse(today())) > 6 * 864e5 ? { day: 'numeric', month: 'long' } : {}) }));
@@ -62,6 +62,59 @@ function plan(title, date, time = '') {
   if (!can('plans.add')) return 'Plans are switched off in Settings, so I’ve nowhere to put that.';
   change([{ id: newId('plan'), patch: { type: 'plan', title: title.slice(0, 200), date, time, repeat: '', goal: '' } }]);
   return `“${title}” is on ${dayName(date)}${time ? ` at ${time}` : ''}.`;
+}
+// ---------- asking before something goes in the calendar ----------
+// Bao asks for what's missing, one thing at a time. Everything you say is listened to at every question, so "Friday at 3 for an hour" answers three.
+const ROUGHLY = /\b(birthday|bday|anniversary)\b/i, TASK = /\bremind me\b|\b(need|have|got) to\b|\bto.?do\b|\bmust\b/i;
+const same = title => { const key = clean(title); return all('plan').filter(p => p.time && clean(p.title) === key).sort((a, b) => b.date.localeCompare(a.date))[0]; };
+function making(r, raw) {
+  if (!can('plans.add')) return bot('Plans are switched off in Settings, so I’ve nowhere to put that.');
+  const v = { title: r.title, date: r.dated ? r.date : '', time: r.time || '', end: r.end || '', mins: r.mins || 0, repeat: r.repeat || '', every: r.every || 1, on: r.on || [], days: r.days || 1, known: { time: !!r.time || !!r.allday || r.days > 1, long: !!r.end || r.days > 1 || !!r.allday, often: !!r.repeat } };
+  if (ROUGHLY.test(v.title) && !v.repeat) Object.assign(v, { repeat: 'yearly', known: { time: true, long: true, often: true } });
+  if (TASK.test(raw)) v.known.long = v.known.often = true;
+  chat().making = { v, misses: 0 }; wonder();
+}
+const STEPS = [
+  ['title', v => v.title, () => ({ q: 'What shall I call it?', picks: [] })],
+  ['date', v => v.date, v => ({ q: `“${v.title}”, lovely. Which day?`, picks: ['Today', 'Tomorrow', ...[2, 3, 4].map(n => fmt(addDays(today(), n), { weekday: 'long' })), 'Next week'] })],
+  ['time', v => v.known.time || v.time, v => { const old = same(v.title); return { q: `What time on ${dayName(v.date)}?${old ? ` Last time it was ${old.time}.` : ''}`, picks: [...new Set([old?.time, '09:00', '12:00', '15:00', '19:00'].filter(Boolean)), 'All day'] }; }],
+  ['long', v => v.known.long || !v.time || v.end, () => ({ q: 'And how long does it take?', picks: ['30 min', '1 hour', '2 hours', 'Not sure'] })],
+  ['often', v => v.known.often || v.repeat, () => ({ q: 'Does it come round again?', picks: ['Just once', 'Every day', 'Every week', 'Every month', 'Every year'] })],
+];
+const missing = v => STEPS.find(([, has]) => !has(v));
+function wonder(before = '') {
+  const m = chat().making, step = missing(m.v); if (!step) return put1();
+  const { q, picks } = step[2](m.v); m.now = { q, chips: [...picks.map(sayChip), ...(step[0] !== 'title' && step[0] !== 'date' ? [chip('Just add it', () => { me('Just add it'); put1(); })] : []), chip('Never mind', () => answer('Never mind'))] };
+  bot(`${before} ${q}`.trim(), m.now.chips);
+}
+function put1() {
+  const { v } = chat().making; chat().making = null;
+  const when1 = first(tidyWhen({ date: v.date || today(), days: v.days, time: v.time, end: v.end, repeat: v.repeat, every: v.every, on: v.on })), id = newId('plan'), busy = eventsOn(when1.date).filter(p => p.time && when1.time && p.time < (when1.end || addMinutes(when1.time, 60)) && (p.end || addMinutes(p.time, 60)) > when1.time);
+  change([{ id, patch: { type: 'plan', title: v.title.slice(0, 120), goal: '', ...when1 } }]);
+  const often = inWords(when1), what = [when1.time ? (when1.end ? `${when1.time}–${when1.end}` : `at ${when1.time}`) : 'all day', when1.days > 1 && `${when1.days} days`, often && often.charAt(0).toLowerCase() + often.slice(1)].filter(Boolean).join(', ');
+  bot(`“${v.title}” is in your calendar: ${dayName(when1.date)}, ${what}.${busy.length ? ` Mind you, “${busy[0].title}” is at ${busy[0].time} that day.` : ''}`, [chip('Change it', () => { const p = planBy(id); if (p) openPlan(p, p.date); else bot('That one is gone already.'); }), chip('See the day', () => { ui.view = 'calendar'; ui.date = when1.date; ui.month = monthStart(when1.date); ui.threefrom = ''; requestRender(); scrollTo(0, 0); }), UNDO()], 'party');
+}
+// An answer to one of those questions.
+function fillIn(t) {
+  const m = chat().making, v = m.v, at = missing(v)?.[0], low = clean(t), r = read(t, { now: today(), things: items(), levels: settings().words || [] });
+  if (r.do === 'crisis') { chat().making = null; return respond(t); }
+  if (stop(t) || /^undo\b/.test(low)) { chat().making = null; return bot('Okay, nothing was added.'); }
+  if (/^(just )?(add|save) it\b|^that's (all|it|fine)\b/.test(low) && v.title) return put1();
+  if (at === 'title') { v.title = t.slice(0, 120); return wonder(); }
+  const x = details(low, today()), d = when(x.rest, today()), c = x.time ? { time: x.time } : clock(d ? d.rest : x.rest), got = [];
+  if (d?.loose && !x.date && at === 'date') return bot(`Which day in ${fmt(d.date, { month: 'long' })}? You can say “the 14th” or “${Number(d.date.slice(8)) - 10} ${fmt(d.date, { month: 'long' })}”.`, m.now.chips);
+  if (x.date || (d && !d.loose)) { v.date = x.date || d.date; got.push('date'); }
+  const bare = at === 'time' && low.match(/^(?:at |around |about )?(\d{1,2})$/), part = (at === 'time' || got.length) && partOfDay(low), time = c?.time || (bare && Number(bare[1]) < 24 ? clock(`at ${bare[1]}`)?.time : '') || part;
+  if (time) { v.time = time; got.push('time'); } else if (x.allday || (at === 'time' && (no(t) || skip(t) || /\b(no time|any ?time|whenever|whole day)\b/.test(low)))) { Object.assign(v, { time: '', end: '' }); v.known.time = v.known.long = true; got.push('time'); }
+  if (x.days) { v.days = x.days; v.known.time = v.known.long = true; got.push('long'); }
+  const mins = x.mins || v.mins || (at === 'long' && /^(?:about |around )?(an?|one|two|three|four|\d)? ?(?:hour|hr)s?$/.test(low) ? ({ two: 2, three: 3, four: 4 }[low.match(/two|three|four/)?.[0]] || Number(low.match(/\d/)?.[0]) || 1) * 60 : 0);
+  if (x.end && v.time && x.end > v.time) { v.end = x.end; got.push('long'); } else if (mins && v.time) { v.end = addMinutes(v.time, mins); v.mins = 0; got.push('long'); } else if (x.mins) { v.mins = x.mins; got.push('long'); } else if (at === 'long' && (no(t) || skip(t) || /\b(not sure|no idea|depends)\b/.test(low))) { v.known.long = true; got.push('long'); }
+  if (x.repeat) { Object.assign(v, { repeat: x.repeat, every: x.every || 1, on: x.on || [] }); got.push('often'); } else if (at === 'often' && (no(t) || skip(t) || /\b(once|one.?off|only this)\b/.test(low))) { v.known.often = true; got.push('often'); } else if (at === 'often' && yes(t)) return bot('How often?', m.now.chips.slice(1));
+  if (got.length) { m.misses = 0; return wonder(); }
+  // Something else altogether: do that first, then come back to it.
+  if (!['lost', 'chat', 'plan'].includes(r.do)) { const keep = chat().making; chat().making = null; respond(t); chat().making = keep; return bot(`Back to “${v.title}”. ${m.now.q}`, m.now.chips); }
+  if (++m.misses > 1) { m.misses = 0; if (v.date) { v.known = { time: true, long: true, often: true }; return put1(); } }
+  bot('I didn’t catch that. Pick one of these, or say it another way.', m.now.chips, 'wait');
 }
 function rate(date, n) { change([{ id: 'day:' + date, patch: { type: 'day', date, rating: n } }]); return `${date === today() ? 'Today' : fmt(date, { weekday: 'long' })} is ${levelName(n).toLowerCase()}.`; }
 function note(text) { const id = 'day:' + today(), old = get(id)?.note; change([{ id, patch: { type: 'day', date: today(), note: (old ? old + '\n' : '') + text.slice(0, 2000) } }]); return 'Written in today’s note.'; }
@@ -236,12 +289,12 @@ function reply(r, raw) {
     case 'rate': return bot(rate(r.date, r.level), [UNDO()], r.level > 3 ? 'party' : r.level < 3 ? 'wait' : 'happy');
     case 'shop': { if (!can('shopping.add')) return bot('The food part is switched off in Settings.'); const got = act('shopping.add', r.items.map(text => ({ text, source: 'bao', from: '' }))); return bot(`${got.added ? `${list(r.items.map((x, i) => (i ? x.charAt(0).toLowerCase() + x.slice(1) : x)))} ${r.items.length === 1 ? 'is' : 'are'} on the list.` : ''}${got.home ? ` You already have ${got.home === r.items.length ? 'that' : 'some of it'} at home.` : !got.added ? 'That’s already on the list.' : ''}`.trim(), [go('See the list', 'shopping')]); }
     case 'train': if (!can('training.days')) return bot('Training is switched off in Settings.'); change([{ id: newId('workout'), patch: { type: 'workout', date: r.date, kind: r.kind, minutes: Math.min(1440, Math.max(1, r.minutes)), effort: r.effort } }]); return bot(`${r.kind}, ${r.minutes} minutes, logged for ${dayName(r.date)}. I did one squat in solidarity.`, [UNDO()], 'party');
-    case 'plan': return bot(plan(r.title, r.date, r.time) + (r.dated ? '' : ' You didn’t say when, so I picked today.'), [UNDO(), !r.dated && chip('Tomorrow instead', () => { undo(); bot(plan(r.title, addDays(today(), 1), r.time), [UNDO()]); })]);
+    case 'plan': return making(r, raw);
     case 'mode': change([{ id: 'settings', patch: { type: 'settings', mode: r.mode } }]); return bot(r.mode === 'dark' ? 'Lights off. I glow slightly, so I’ll be fine.' : 'Lights on!', [UNDO()]);
     case 'go': ui.view = { food: 'shopping', wardrobe: 'bao' }[r.to] || r.to; if (r.to === 'wardrobe') ui.baotab = 'wear'; return requestRender();
     case 'ask': return bot(...ANSWERS[r.id](r));
     case 'chat': if (r.id === 'joke') return joke(); if (r.id === 'hello' && (myName() || facts().length) && mem()) { const x = mention(); x?.set(); return bot(`${hello()} ${x ? x.q : ''}`.trim(), x ? [...x.chips, sayChip('What’s next?')] : FOLLOW.hello()); } if (r.id === 'time') return bot(`It’s ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} on ${fmt(today(), { weekday: 'long', day: 'numeric', month: 'long' })}.`); return bot(line(r.id), FOLLOW[r.id]?.(raw) || [], MOODS[r.id]);
-    default: return bot(line(r.ask ? 'lostq' : 'lost') + (r.near.length ? ' Did you mean one of these?' : ''), [...r.near.map(x => chip(`Done: ${cut(x.title, 36)}`, () => bot(finish(x), [UNDO()], 'party'))), !r.ask && r.text.length > 2 && chip('Make it a plan', () => bot(plan(r.text, today()), [UNDO()])), !r.ask && r.text.length > 2 && chip('Save as a note', () => bot(note(r.text), [UNDO()])), sayChip('Help')], 'wait');
+    default: return bot(line(r.ask ? 'lostq' : 'lost') + (r.near.length ? ' Did you mean one of these?' : ''), [...r.near.map(x => chip(`Done: ${cut(x.title, 36)}`, () => bot(finish(x), [UNDO()], 'party'))), !r.ask && r.text.length > 2 && chip('Make it a plan', () => making({ title: r.text }, r.text)), !r.ask && r.text.length > 2 && chip('Save as a note', () => bot(note(r.text), [UNDO()])), sayChip('Help')], 'wait');
   }
 }
 
@@ -290,7 +343,7 @@ function startCheckin(only) {
   if (!can('chat.view')) return;
   ui.view = 'bao'; ui.baotab = 'talk';
   const c = chat();
-  c.topic = null;
+  c.topic = c.making = null;
   c.flow = { list: questions(only), i: 0, misses: 0, only };
   if (!c.flow.list.length) { c.flow = null; return bot('Nothing to sort out. Suspicious, but nice.'); }
   if (!only) c.log.push({ who: 'bao', text: 'Kettle’s on. Two minutes, and you can skip anything.', chips: [], mood: 'happy' });
@@ -317,6 +370,7 @@ function answer(text) {
   const t = text.trim(), f = chat().flow;
   if (!t) return;
   me(t);
+  if (chat().making) return fillIn(t);
   // Mid-chat, anything that isn't a clear request is an answer to his question.
   if (!f && chat().topic) { const r = read(t, { now: today(), things: items(), levels: settings().words || [] }); if (['lost', 'chat'].includes(r.do) && !['ill', 'panic', 'sad', 'angry', 'bye'].includes(r.id)) { if (chat().topic.id === 'me') { if (skip(t) || (no(t) && t.length < 12)) return meet('No problem.', chat().topic.i + 1); if (stop(t)) { chat().topic = null; return bot('Okay. It was nice getting to know you.'); } return met(t); } const { a } = chat().topic, pick = a.picks.find(([l]) => clean(l) === clean(t)); return told(pick ? pick[1] : a.any[t.length % a.any.length], t); } chat().topic = null; }
   if (!f) return respond(t);
@@ -334,9 +388,9 @@ function answer(text) {
 }
 
 // The one-line box on the calendar: same words, same answers, shown under it instead of in the chat.
-const tell = text => { if (chat().flow || chat().topic) return answer(text); me(text); respond(text); };
+const tell = text => { if (chat().flow || chat().topic || chat().making) return answer(text); me(text); respond(text); };
 function quick() {
-  const field = h('input', { k: 'tell', maxlength: 500, autocomplete: 'off', enterkeyhint: 'send', 'aria-label': `Tell ${baoName()}`, placeholder: 'Dentist Friday 3pm, or buy milk' }), last = ui.told && chat().log.findLast(m => m.who === 'bao');
+  const field = h('input', { k: 'tell', maxlength: 500, autocomplete: 'off', enterkeyhint: 'send', 'aria-label': `Tell ${baoName()}`, placeholder: chat().making ? 'Answer here, or tap one below' : 'Dentist Friday 3pm, or buy milk' }), last = ui.told && chat().log.findLast(m => m.who === 'bao');
   return h('div', { class: 'tell' }, h('form', { onsubmit: e => { e.preventDefault(); const t = field.value.trim(); field.value = ''; settle(field); if (!t) return; ui.told = true; tell(t); } }, field, h('button', { class: 'primary', 'aria-label': 'Send' }, '↑')),
     last && h('div', { class: 'told', role: 'status' }, h('p', {}, last.text), h('button', { class: 'quiet', 'aria-label': 'Close', onclick: () => { ui.told = false; requestRender(); } }, '×'), last.chips.length > 0 && h('div', { class: 'chips' }, last.chips.map((x, n) => h('button', { k: 'told' + n, onclick: () => x.run() }, x.label)))));
 }
@@ -346,7 +400,7 @@ function view() {
   const x = !c.log.length && get(thisWeek())?.finished && mention();
   if (x) { x.set(); c.log.push({ who: 'bao', text: `${hello()} ${x.q}`, chips: [...x.chips, sayChip('What’s next?')], mood: 'happy' }); }
   if (!c.log.length) c.log.push({ who: 'bao', text: get(thisWeek())?.finished ? `${hello()} What do you need?` : `${hello()} Want to do the weekly check-in, or just talk?`, chips: [!get(thisWeek())?.finished && chip('Weekly check-in', () => startCheckin()), sayChip('What’s next?'), sayChip('How’s my week?'), sayChip('Let’s chat')].filter(Boolean), mood: 'happy' });
-  const field = h('input', { k: 'chat', maxlength: 500, autocomplete: 'off', enterkeyhint: 'send', 'aria-label': `Message ${baoName()}`, placeholder: c.flow ? 'Answer, or say “skip”' : 'Ask, tell or boss me about' }), from = c.seen;
+  const field = h('input', { k: 'chat', maxlength: 500, autocomplete: 'off', enterkeyhint: 'send', 'aria-label': `Message ${baoName()}`, placeholder: c.making ? 'Answer, or tap one above' : c.flow ? 'Answer, or say “skip”' : 'Ask, tell or boss me about' }), from = c.seen;
   c.seen = c.log.length;
   const latest = c.log.findLastIndex(m => m.who === 'bao');
   const box = h('div', { class: 'chatlog', role: 'log', 'aria-label': 'Conversation' }, c.log.map((m, i) => h('div', { class: `${m.who === 'me' ? 'mine' : 'his'}${i >= from ? ' new' : ''}` }, h('p', {}, m.text), i === latest && m.chips.length > 0 && h('div', { class: 'chips' }, m.chips.map((x, n) => h('button', { k: `chip${i}-${n}`, onclick: () => x.run() }, x.label))))));

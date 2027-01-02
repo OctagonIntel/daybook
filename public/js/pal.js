@@ -1,7 +1,8 @@
 // Bao around the app: walks to the tab you're on, reacts to what you log, keeps you company while things load.
 // Lives outside the pages, so nothing here is rebuilt when they are.
 import { h, act, requestRender, all, getAny, settings, today, fmt, link, waiting, watch, can, ui } from './core.js';
-import { bao, baoName } from './modules/bao.js';
+import { bao, baoName, special, manner } from './modules/bao.js';
+import { lift } from './drag.js';
 import { plansOn, isDone } from './modules/plans.js';
 import { canTick } from './plan-dates.js';
 import { journeys, status, away } from './modules/journeys.js';
@@ -15,6 +16,8 @@ const mode = () => settings().pal || 'on', lively = () => mode() === 'on' && !ca
 
 // ---------- what Bao says ----------
 const SILLY = ['I am 80% filling and 20% opinions.', 'If I sit very still, I’m a paperweight.', 'I was steamed for this moment.', 'Do I look taller today? Be honest.', 'I tried yoga. I’m already a circle.', 'Someone called me a snack. Rude, but accurate.', 'I have no pockets. It’s my one regret.', 'I alphabetised your week. It didn’t help.', 'That tickles.', 'My hobbies are standing here and soup.'];
+const GENTLE = ['I’m glad you’re here.', 'No rush. I’ve got all day.', 'You’re doing fine.', 'Have you had some water?', 'One small thing is plenty.'];
+const chatter = () => { const day = special(); return day && Math.random() < 0.5 ? pick(day.lines) : manner() === 'silly' ? pick(SILLY) : manner() === 'gentle' ? pick(GENTLE) : useful()[0] || 'All quiet.'; };
 const RATED = [null, ['Rough one. I’m here, and I’m warm.', 'That sounds heavy. Tomorrow gets a fresh square.'], ['Noted. Some days are just filling.', 'A low one. Go easy tonight.'], ['Okay is a perfectly good day.', 'A solid, medium-sized day.'], ['A good one! I felt it in my dough.', 'Good day logged. I did a small spin.'], ['A great day! Putting that one in the steamer to keep warm.', 'Great! I’m telling the other dumplings.']];
 const LINES = { plan: ['One less thing.', 'Ticked. Very satisfying.', 'Look at you go.'], eat: ['Nom.', 'I’ll pretend I don’t know those ingredients.', 'Please tell me that wasn’t a relative.'], study: ['Brain: steamed.', 'Another one for the shelf!'], workout: ['I did one squat in solidarity.', 'Strong. Like a good wrapper.', 'I’m sweating and I only watched.'], goal: ['A new adventure! I’ll pack snacks.', 'I’m in. Where do I stand?'] };
 function useful() {
@@ -35,14 +38,15 @@ function talk(text, ms = 4800) {
 function tapped() {
   wake(); move('boing');
   const tips = useful(), n = taps++;
-  talk(tips.length && n % 2 === 0 ? tips[(n / 2) % tips.length] : pick(SILLY));
+  talk(tips.length && n % 2 === 0 ? tips[(n / 2) % tips.length] : chatter());
 }
 
 // ---------- what Bao does ----------
 function draw() {
-  const key = [mood, ui.view, baoName(), JSON.stringify(settings().wear || {}), all('drawing').length, can('bao.on')].join();
+  const key = [mood, today(), special()?.id, settings().dough, settings().cheeks, settings().palsize, ui.view, baoName(), JSON.stringify(settings().wear || {}), all('drawing').length, can('bao.on')].join();
   if (key === look) return;
   look = key;
+  home.dataset.size = settings().palsize || 'normal';
   body.replaceChildren(bao(mood, null, `${baoName()}. Tap to chat`, mood === 'nap' ? '' : ui.view));
 }
 function feel(m, ms) { mood = m; draw(); clearTimeout(moodTimer); if (ms) moodTimer = setTimeout(() => { mood = 'happy'; draw(); }, ms); }
@@ -51,6 +55,7 @@ function stand(ms = 3000) { home.classList.add('up'); clearTimeout(downTimer); d
 function move(name) { if (calm.matches) return; body.classList.remove('boing', 'hop', 'peer', 'wave', 'munch'); void body.offsetWidth; body.classList.add(name); }
 function wake() { lastSeen = Date.now(); if (mood === 'nap') feel('happy'); }
 function walk() {
+  if (perch()) return;
   const nav = document.querySelector('.top nav'), on = [...(nav?.querySelectorAll('[aria-current]') || [])].find(b => b.offsetWidth);
   if (!nav) return;
   const low = phone.matches, bar = nav.getBoundingClientRect(), tab = on?.getBoundingClientRect();
@@ -64,6 +69,44 @@ function walk() {
   if (ms && far) { home.classList.add('walking'); home.classList.toggle('left', to < x); stand(ms + 1400); setTimeout(() => home.classList.remove('walking'), ms); }
   x = to; crowded();
 }
+// ---------- his spot on a block ----------
+// Pick him up and set him down on top of anything with an edge. One spot for each page, kept on this device only.
+const KEY = 'daybook-spot', BLOCKS = 'main .card, main .day, main .sheets, main .week, main .coming, main .countdowns, main .block, main .journey, main .tile, main .moregrid button, main .notecard, main .list > li, main .fold, main .whoami, main .setgrid button, main .themes button, main .pad, main .studying, main .meet';
+let spots = null, spot = null, carried = false;
+const blocks = () => [...document.querySelectorAll(BLOCKS)].filter(b => b.offsetWidth > 60);
+const readSpots = () => { if (!spots) { try { spots = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { spots = {}; } } return spots; };
+const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(spots)); } catch { /* blocked: until the app closes */ } };
+const where = () => [ui.view, ui.view === 'calendar' ? (ui.mode === 'week' ? 'week' : '') : ui.noteopen && ui.view === 'notes' ? 'note' : ui.view === 'settings' ? ui.setpage : ''].filter(Boolean).join('/');
+document.addEventListener('signed-out', () => { spots = null; spot = null; home.classList.remove('perched'); });
+document.addEventListener('bao-home', () => { spots = {}; keep(); leave(); talk('Coming!'); });
+const leave = () => { if (spot) hush(); spot = null; home.classList.remove('perched', 'low'); x = null; walk(); };
+// Somewhere along the top edge where he's not in front of anything you might want to tap.
+// He makes himself smaller if that helps, and may lean over the lower edge of something big, never over a small button.
+function room(b, want) { for (const fit of [1, 0.82, 0.66]) { const at = along(b, want, fit); if (at !== null) return { at, fit }; } return null; }
+function along(b, want, fit) {
+  const half = (body.offsetWidth * fit) / 2, tall = body.offsetHeight * fit, top = b.top + scrollY, CONTROLS = 'main button, main input, main textarea, main select, main summary, main a, main label, main [contenteditable]';
+  const busy = [...document.querySelectorAll(CONTROLS)].map(e => e.getBoundingClientRect()).filter(r => r.width && r.bottom > b.top - tall + 4 && r.top < b.top - 1 && (r.height < 44 || r.bottom - (b.top - tall) > r.height * 0.45)), free = at => at - half >= 2 && at + half <= document.documentElement.clientWidth - 2 && !busy.some(r => r.left < at + half - 5 && r.right > at - half + 5);
+  if (top < tall + 4) return null; for (let d = 0; d < b.width; d += 8) for (const at of [want + d, want - d]) if (at >= b.left + 8 && at <= b.right - 8 && free(at)) return at; return null;
+}
+function perch() {
+  if (carried) return true; const s = readSpots()[where()], el = s && blocks()[s.i], b = el?.getBoundingClientRect(), got = b && room(b, b.left + b.width * s.f), at = got?.at;
+  if (!got) { if (spot) leave(); return false; }
+  spot = s; home.style.setProperty('--fit', got.fit); home.classList.add('perched'); home.classList.remove('tuck', 'walking'); home.style.setProperty('--px', `${Math.round(at + scrollX)}px`); home.style.setProperty('--py', `${Math.round(b.top + scrollY + 3)}px`);
+  home.classList.toggle('low', b.top + scrollY < body.offsetHeight + 90); home.style.setProperty('--nudge', `${Math.round(Math.max(130 - at, 0) - Math.max(at + 130 - innerWidth, 0))}px`);
+  return true;
+}
+let seat = null; const sit = el => { if (seat === el) return; seat?.classList.remove('seat'); el?.classList.add('seat'); seat = el; };
+// The block whose top edge is closest under his feet.
+const below = (cx, cy) => blocks().map(el => ({ el, b: el.getBoundingClientRect() })).filter(({ b }) => cx > b.left && cx < b.right && b.top > cy - 46 && b.top < cy + 110 && b.top > 40).sort((p, q) => Math.abs(p.b.top - cy) - Math.abs(q.b.top - cy))[0];
+body.addEventListener('pointerdown', e => lift(e, { el: body, ghost: false, hold: 0,
+  start() { carried = true; wake(); hush(); home.classList.add('carried'); home.classList.remove('perched', 'tuck', 'duck'); home.style.setProperty('--cx', `${e.clientX}px`); home.style.setProperty('--cy', `${e.clientY}px`); feel('party'); },
+  move(cx, cy) { home.style.setProperty('--cx', `${cx}px`); home.style.setProperty('--cy', `${cy}px`); sit(below(cx, cy + 26)?.el); },
+  drop(cx, cy) { const t = below(cx, cy + 26), low = cy > innerHeight - (phone.matches ? 96 : 60), at = t && !low && room(t.b, cx)?.at; settleDown(); readSpots();
+    if (at) { spots[where()] = { i: blocks().indexOf(t.el), f: Math.min(0.98, Math.max(0.02, (at - t.b.left) / t.b.width)) }; keep(); perch(); move('boing'); if (manner() === 'silly' && Math.random() < 0.6) talk(pick(['Nice view from here.', 'This is my block now.', 'Is this seat taken?', 'I can see your whole week.'])); }
+    else { delete spots[where()]; keep(); leave(); if (t && !low) talk('I’d be in the way there.'); } },
+  cancel() { settleDown(); leave(); } }));
+function settleDown() { carried = false; sit(null); home.classList.remove('carried'); feel('happy'); }
+
 // Called while a screen is being built, so it waits for the new screen before looking at it.
 let queued = null, page;
 export function updatePal(signedIn) {
@@ -81,10 +124,10 @@ function settle(signedIn) {
   if (!home.hidden) hello();
 }
 function hello() {
-  if (link.state !== 'online' || !lively()) return;
+  if (link.state !== 'online' || !lively() || settings().nogreet) return;
   try { if (localStorage.getItem('daybook-hello') === today()) return; localStorage.setItem('daybook-hello', today()); } catch { return; }
   const hour = new Date().getHours();
-  setTimeout(() => { move('wave'); talk(`${hour < 5 ? 'Still up?' : hour < 12 ? 'Morning!' : hour < 18 ? 'Hello again!' : 'Evening!'} ${useful()[0] || 'Nothing urgent. I checked twice.'}`, 7000); }, 900);
+  setTimeout(() => { const day = special(); if (day) feel(day.mood, 7000); move(day ? 'hop' : 'wave'); talk(`${hour < 5 ? 'Still up?' : hour < 12 ? 'Morning!' : hour < 18 ? 'Hello again!' : 'Evening!'} ${day?.lines[0] || useful()[0] || 'Nothing urgent. I checked twice.'}`, 7000); }, 900);
 }
 // A module can ask for company while something loads: { text } starts it, {} ends it.
 document.addEventListener('bao', e => { job = e.detail.text || ''; home.classList.toggle('busy', !!job); if (job) talk(job, 20000); else { bubble.hidden = true; stand(800); } });
@@ -92,8 +135,8 @@ document.addEventListener('bao', e => { job = e.detail.text || ''; home.classLis
 document.addEventListener('bao-says', e => { if (home.hidden || mode() !== 'on') return; wake(); feel('love', 4000); move('hop'); talk(e.detail, 6000); });
 
 watch((ops, before) => {
-  if (home.hidden || mode() === 'off') return;
-  const does = (m, ms, motion, text) => { wake(); feel(m, ms); move(motion); stand(ms); if (text && mode() === 'on') talk(text); };
+  if (home.hidden || mode() === 'off' || settings().noreact) return;
+  const does = (m, ms, motion, text) => { wake(); feel(m, ms); move(motion); stand(ms); if (text && mode() === 'on' && manner() === 'silly') talk(text); };
   for (const { id, patch } of ops) {
     const type = getAny(id)?.type, fresh = !before.get(id);
     if (type === 'day' && patch.rating) return does(patch.rating > 3 ? 'party' : patch.rating < 3 ? 'wait' : 'happy', 3500, patch.rating > 3 ? 'hop' : 'peer', pick(RATED[patch.rating]));
@@ -111,7 +154,7 @@ document.addEventListener('click', e => {
   const on = e.target.closest?.('.walker');
   if (!on) return;
   on.querySelector('.bubble')?.remove();
-  const tips = useful(), says = h('p', { class: 'bubble', role: 'status' }, tips.length && taps % 2 === 0 ? tips[(taps / 2) % tips.length] : pick(SILLY));
+  const tips = useful(), says = h('p', { class: 'bubble', role: 'status' }, tips.length && taps % 2 === 0 ? tips[(taps / 2) % tips.length] : chatter());
   const at = parseFloat(on.style.getPropertyValue('--x')) || 0;
   says.style[at < 50 ? 'left' : 'right'] = `calc(${at < 50 ? at : 100 - at}% + 44px)`;
   taps++; on.append(says); setTimeout(() => says.remove(), 4800);
@@ -120,7 +163,7 @@ document.addEventListener('click', e => {
 
 // Bao only peeks where there's room: if a button or a box is underneath, he tucks down behind the bar.
 function crowded() {
-  if (home.hidden) return;
+  if (home.hidden) return; if (spot) return void perch();
   const floor = innerHeight - (parseFloat(home.style.getPropertyValue('--floor')) || 0), half = phone.matches ? 30 : 38, tall = phone.matches ? 66 : 84;
   const under = [-half, 0, half].some(dx => [6, tall / 2, tall].some(up => document.elementsFromPoint(Math.min(innerWidth - 2, Math.max(1, x + dx)), floor - up).some(e => e.closest('main button, main input, main textarea, main select, main summary, main a, main label'))));
   home.classList.toggle('tuck', under && !job);
@@ -129,7 +172,7 @@ new MutationObserver(() => requestAnimationFrame(crowded)).observe(document.getE
 // Ducks while you scroll or type, so nothing is ever covered for long.
 const hush = () => { if (!job) bubble.hidden = true; };
 addEventListener('pointerdown', e => { if (!home.contains(e.target)) hush(); }, true);
-addEventListener('scroll', () => { hush(); home.classList.add('duck'); clearTimeout(scrollTimer); scrollTimer = setTimeout(() => { home.classList.remove('duck'); crowded(); }, 700); }, { passive: true });
+addEventListener('scroll', () => { hush(); home.classList.add('duck'); clearTimeout(scrollTimer); scrollTimer = setTimeout(() => { home.classList.remove('duck'); crowded(); if (spot && lively()) move('boing'); }, spot ? 320 : 700); }, { passive: true });
 const typing = () => home.classList.toggle('away', phone.matches && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) && document.activeElement.type !== 'checkbox');
 addEventListener('focusin', typing); addEventListener('focusout', () => setTimeout(typing, 50));
 addEventListener('resize', () => { x = null; walk(); });

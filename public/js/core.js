@@ -2,6 +2,7 @@
 
 import * as cloud from './cloud.js';
 import { shelf } from './shelf.js';
+import { dress, setUp } from './pickers.js';
 
 // ---------- dates ('YYYY-MM-DD' strings throughout) ----------
 import { today, addDays, weekday, fmt, daysBetween, range, monthStart, addMonths, monthEnd } from './dates.js';
@@ -147,7 +148,7 @@ addEventListener('online', sync);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
 export const waiting = () => local.outbox.length;
 export const everything = () => Object.values(local.records); // deleted ones too
-export const exportData = more => JSON.stringify({ exported: new Date().toISOString(), records: Object.values(local.records).filter(r => r.type), ...more }, null, 1);
+export const exportData = more => JSON.stringify({ exported: new Date().toISOString(), records: Object.values(local.records).filter(r => r.type && r.type !== 'google'), ...more }, null, 1);
 
 // ---------- DOM ----------
 export function h(tag, props, ...kids) {
@@ -162,10 +163,12 @@ export function h(tag, props, ...kids) {
     else el.setAttribute(k, v === true ? '' : v);
   }
   el.append(...kids.flat(Infinity).filter(x => x !== null && x !== undefined && x !== false));
+  if (tag === 'input' && (props?.type === 'date' || props?.type === 'time')) dress(el, props.type);
   if ('_value' in el) { el.value = el._value; }
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) el._initial = el.value;
   return el;
 }
+setUp(h, () => (settings().sunday ? 0 : 1));
 export function svg(tag, attrs, ...kids) {
   const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
   for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);

@@ -1,6 +1,7 @@
 // Bao: a dumpling who walks your goals with you. Steps done on time earn something silly to wear.
-import { P, L, baoArt } from '../bao-art.js';
-import { register, all, get, set, newId, remove, h, svg, ui, settings, today, fmt, act, can, toast, requestRender } from '../core.js';
+import { P, L, baoArt, DOUGHS, CHEEKS } from '../bao-art.js';
+import { occasion } from '../occasion.js';
+import { register, all, get, set, newId, remove, h, svg, ui, settings, today, fmt, daysBetween, act, can, toast, requestRender } from '../core.js';
 
 // Drawn in a 100 x 100 box; the head's top is near y = 30. where: head, face or body.
 const TREASURES = [
@@ -41,12 +42,18 @@ const outfit = () => {
   return ['body', 'face', 'head'].map(k => have.get(w[k]) || (w[k] && get(w[k])) || null).filter(Boolean);
 };
 
+// What's special about today, if he's allowed to dress up for it.
+export const manner = () => settings().manner || 'silly';
+export const special = () => (settings().nodress ? null : occasion((act('plans.on', today()) || []).map(p => p.title), (act('plans.countdowns') || []).map(({ p, date }) => ({ title: p.title, days: daysBetween(today(), date) })), manner()));
+const looks = () => ({ made: settings().dough, cheeks: settings().cheeks });
+
 // mood: happy, party, wait, nap or love
 // hold: a page's id, for something to carry. See bao-art.js for the drawing itself.
 export const build = list => list.map(([tag, attrs, kids]) => svg(tag, attrs, ...(kids ? build(kids.filter(Boolean)) : [])));
-export function bao(mood = 'happy', extra, label, hold) {
-  const worn = [...outfit(), ...(extra ? [extra] : [])].map(w => ({ where: w.where, kids: w.art || [['g', { transform: 'translate(24 -12) scale(.52)' }, (w.strokes || []).map(k => L(k.d, k.c, k.w))]] }));
-  return svg('svg', { viewBox: '0 -14 100 114', class: 'bao ' + mood, role: 'img', 'aria-label': label || baoName() }, ...build(baoArt({ mood, hold, worn })));
+export function bao(mood = 'happy', extra, label, hold, plain) {
+  const day = plain ? null : special(), worn = [...outfit(), ...(day?.wear ? [day.wear] : []), ...(extra ? [extra] : [])]; if (hold && day?.hold) hold = day.hold;
+  const wear = worn.map(w => ({ where: w.where, kids: w.art || [['g', { transform: 'translate(24 -12) scale(.52)' }, (w.strokes || []).map(k => L(k.d, k.c, k.w))]] }));
+  return svg('svg', { viewBox: '0 -14 100 114', class: 'bao ' + mood, role: 'img', 'aria-label': label || baoName() }, ...build(baoArt({ mood, hold, worn: wear, ...looks() })));
 }
 
 // Someone else's picture: the same dumpling without your Bao's clothes.
@@ -119,6 +126,17 @@ function studio() {
         }, 'Save drawing'))));
 }
 
+// His page in Settings.
+export function baoPage(card, choice, toggle, save) {
+  const s = settings(), dough = DOUGHS[s.dough] ? s.dough : 'plain', day = special(), name = baoName();
+  const option = (key, now, id, label, art) => h('button', { k: key + id, 'aria-pressed': String(now === id), onclick: () => save({ [key]: id }) }, svg('svg', { viewBox: '0 -14 100 114', 'aria-hidden': 'true' }, ...build(baoArt(art))), h('span', {}, label));
+  return [card('What he’s made of', h('div', { class: 'small-bao' }, bao(day?.mood || 'happy')), h('div', { class: 'doughs', role: 'group', 'aria-label': 'What he’s made of' }, Object.entries(DOUGHS).map(([id, [label]]) => option('dough', dough, id, label, { made: id, cheeks: s.cheeks }))), h('div', { class: 'doughs', role: 'group', 'aria-label': 'Cheeks' }, Object.entries(CHEEKS).map(([id, label]) => option('cheeks', s.cheeks || 'rosy', id, label, { made: dough, cheeks: id }))),
+    choice('Size', 'palsize', [['small', 'Small'], ['normal', 'Normal'], ['big', 'Big']], 'normal'), toggle('Dresses up for the day', !s.nodress, v => save({ nodress: !v }), day?.wear ? 'He’s dressed for today.' : 'A party hat for birthdays, a straw hat for trips, glasses for exams.')),
+  card('How he behaves', choice(`${name} around the app`, 'pal', [['on', 'Lively'], ['still', 'Quiet'], ['off', 'Away']], 'on', 'Quiet keeps still and only talks when tapped.'), choice('How he talks', 'manner', [['silly', 'Silly'], ['gentle', 'Gentle'], ['brief', 'Few words']], 'silly', 'Few words sticks to what’s next.'),
+    toggle('Greets me once a day', !s.nogreet, v => save({ nogreet: !v })), toggle('Reacts to what I log', !s.noreact, v => save({ noreact: !v })), toggle('Celebrate when I finish something', !s.quiet, v => save({ quiet: !v }), 'Off shows a small message instead.')),
+  card('His spot', h('p', { class: 'meta' }, `Pick ${name} up and set him down on top of any block. He remembers one spot for each page, and ducks while you scroll. Put him back on the bar at the bottom, or:`), h('button', { onclick: () => document.dispatchEvent(new CustomEvent('bao-home')) }, 'Call him back everywhere'))];
+}
+
 register({
   id: 'bao', name: 'Bao', label: baoName, about: 'Talk to your dumpling, do the weekly check-in, and dress him up.',
   actions: { 'bao.on': () => true },
@@ -132,12 +150,13 @@ register({
     if (tab === 'room') return h('div', { class: 'page' }, h('div', { class: 'bar' }, h('h2', {}, baoName()), tabs), act('room.view'));
     if (tab === 'memory') return h('div', { class: 'page' }, h('div', { class: 'bar' }, h('h2', {}, baoName()), tabs), act('memory.view'));
     return h('div', { class: 'page' }, tabs && h('div', { class: 'bar' }, h('h2', {}, baoName()), tabs),
-      h('div', { class: 'meet' }, bao('happy'), h('div', {}, !tabs && h('h2', {}, baoName()),
+      h('div', { class: 'meet' }, bao('happy', null, null, '', true), h('div', {}, !tabs && h('h2', {}, baoName()),
         h('p', {}, have.length ? `Owns ${have.length} silly ${have.length === 1 ? 'thing' : 'things'}. Tap one to put it on or take it off.` : 'Owns nothing yet, and is fine about it.'),
         h('p', { class: 'meta' }, next ? 'Finish a goal step by its date and something new turns up.' : 'You’ve found every treasure. Draw some more!'))),
       (have.length > 0 || drawings.length > 0) && h('section', { class: 'block' }, h('h3', {}, 'Wardrobe'), h('div', { class: 'wardrobe' },
         have.map(t => card(t, svg('svg', { viewBox: { head: '15 -2 70 44', face: '22 38 56 34', body: '28 64 44 32' }[t.where], 'aria-hidden': 'true' }, ...nodes(t.art)))),
         drawings.map(d => card(d, sticker(d))))),
+      h('div', { class: 'row' }, h('button', { k: 'baolooks', onclick: () => { ui.view = 'settings'; ui.setpage = 'bao'; requestRender(); scrollTo(0, 0); } }, `Change how ${baoName()} looks and behaves`)),
       studio(),
       drawings.length > 0 && h('details', { open: ui.open.drawings, ontoggle: e => { ui.open.drawings = e.target.open; } }, h('summary', {}, 'Manage drawings'),
         h('ul', { class: 'list' }, drawings.map(d => h('li', {}, sticker(d), h('span', { class: 'itemtext' }, h('span', {}, h('span', { class: 'title' }, d.name), h('span', { class: 'meta' }, fmt(d.date, { day: 'numeric', month: 'long', year: 'numeric' })))), h('button', { class: 'quiet', 'aria-label': `Delete ${d.name}`, onclick: () => remove([d.id], `${d.name} deleted`) }, '×'))))));

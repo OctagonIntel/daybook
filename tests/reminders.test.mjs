@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { schedule } from '../public/js/remind-plan.js';
+import { schedule, discreet } from '../public/js/remind-plan.js';
 import { encrypt, sign, allowed, handle, goodPass } from '../supabase/functions/remind/index.ts';
 import { database } from './stand-in.mjs';
 import { slept, hours, usualTimes } from '../public/js/sleep.js';
@@ -89,4 +89,23 @@ test('sleep is counted across midnight, and your usual times are suggested', () 
   assert.deepEqual([hours(460), hours(480), hours(25)], ['7 h 40 min', '8 h', '25 min']);
   const d = (n, bed, up) => ({ date: `2027-01-0${n}`, bed, up });
   assert.deepEqual(usualTimes([d(1, '23:40', '07:00'), d(2, '00:20', '07:30'), d(3, '23:50', '07:10'), d(4, '', '')], '2027-01-05'), { bed: '23:50', up: '07:10' }); assert.deepEqual(usualTimes([], '2027-01-05'), { bed: '23:00', up: '07:00' });
+});
+
+test('every event, note and goal rings when you chose', () => {
+  const quiet = Object.fromEntries(['morning', 'steps', 'checkin'].map(k => [k, { on: false }])), on = p => d => (d === '2027-01-10' ? [{ id: 'p', title: 'Trip', time: '10:00', ...p }] : []), when = l => l.map(x => [x.id, new Date(x.at).toString().slice(4, 21)]);
+  const many = schedule({ today: '2027-01-01', now: new Date(2027, 0, 1, 12).getTime(), saved: quiet, what: what({ steps: [], plansOn: on({ bells: ['m30', 'm120', 'e1', 'd7'] }) }) });
+  assert.deepEqual(when(many), [['soon:p:d7:2027-01-10', 'Jan 03 2027 09:00'], ['soon:p:e1:2027-01-10', 'Jan 09 2027 18:00'], ['soon:p:m120:2027-01-10', 'Jan 10 2027 08:00'], ['plan:p:2027-01-10', 'Jan 10 2027 09:30']]);
+  assert.match(many[0].body, /^In 7 days/); assert.match(many[1].body, /^Tomorrow, 10:00/); assert.equal(new Set(ids(many)).size, 4);
+  // Without a time there is nothing to count minutes to, so those are left out.
+  const untimed = schedule({ today: '2027-01-01', now: new Date(2027, 0, 1, 12).getTime(), saved: quiet, what: what({ steps: [], plansOn: on({ time: '', bells: ['m30', 'd1'] }) }) }); assert.deepEqual(ids(untimed), ['soon:p:d1:2027-01-10']);
+  // Birthdays come a week early, also when the day itself is further away than the list goes.
+  const yearly = (saved, days) => schedule({ today: '2027-01-01', now: new Date(2027, 0, 1, 12).getTime(), saved: { ...quiet, ...saved }, days, what: what({ steps: [], plansOn: on({ time: '', repeat: 'yearly' }) }) });
+  assert.deepEqual(when(yearly({}, 5)), [['soon:p:d7:2027-01-10', 'Jan 03 2027 09:00']]); assert.deepEqual(yearly({ ahead: { on: false } }, 30), []);
+  const off = Object.fromEntries(['plans', 'morning', 'checkin'].map(k => [k, { on: false }]));
+  assert.deepEqual(when(go(off, { steps: [{ id: 's', title: 'Enrol', date: '2027-01-05', goal: 'g', goalName: 'G', ahead: '3' }] })), [['step:s', 'Jan 02 2027 09:00']]);
+  assert.deepEqual(when(go({ ...off, steps: { on: false } }, { notes: [{ id: 'n', title: 'Packing', date: '2027-01-05', bell: 'd1' }] })), [['note:n', 'Jan 04 2027 09:00']]);
+  assert.deepEqual(when(go({ ...off, steps: { on: false }, cook: { on: true } }, { meals: d => (d === '2027-01-02' ? [{ title: 'Ramen' }] : []) })), [['cook:2027-01-02', 'Jan 02 2027 16:00']]);
+});
+test('with details hidden, no kind of reminder gives a name away', () => {
+  for (const id of ['plan:a:x', 'soon:a:d1:x', 'note:a', 'cook:x', 'step:a', 'morning:x']) { const n = discreet({ id, title: 'Secret', body: 'Secret' }); assert.ok(!JSON.stringify(n).includes('Secret'), id); }
 });

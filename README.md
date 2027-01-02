@@ -28,7 +28,7 @@ Works on your phone and computer, online or off.
 
 | | |
 |---|---|
-| 📅 **Calendar** | One tap gives a day its colour. Events can repeat any way you like, last for days and count down; hold and drag over the calendar to make one. Sleep, medicine and symptoms sit underneath. |
+| 📅 **Calendar** | One tap gives a day its colour. Events can repeat any way you like, last for days and count down; hold and drag over the calendar to make one, or drag one to another day. See a year, a month or a week, next to your Google Calendar if you connect it. Sleep, medicine and symptoms sit underneath. |
 | 📝 **Notes** | Pictures, drawings, tables and tick boxes on your choice of paper and lettering, kept in folders. Put a note on a day and it shows up in the calendar. |
 | 🎯 **Goals** | The long road with its stops marked, and small targets that count themselves. |
 | 🍜 **Food and meals** | A weekly menu, a meal library, what’s in the cupboard and what to buy. |
@@ -36,7 +36,8 @@ Works on your phone and computer, online or off.
 | 🤝 **Sharing** | Notes with their pictures, lists and plans with people you connect with, and nothing else. A quiet nudge tells you when they change something. |
 | 📊 **Insights** | What your own numbers say, week by week or over the year. |
 | 🌙 **Cycle** | Periods, phases and forecasts. Off until you switch it on. |
-| 🥟 **Bao** | Chats, remembers, cheers, and keeps the kettle on. He is not an AI. |
+| ⏰ **Reminders** | Each event, goal and note can ring when it suits you, with an “In an hour” button for when it doesn’t. |
+| 🥟 **Bao** | Chats, remembers, dresses up for your events, and sits wherever you put him down. He is not an AI. |
 
 Anything you don’t use can be switched off in Settings.
 
@@ -73,6 +74,13 @@ Ready for company? Follow [Inviting someone](docs/inviting.md).
 3. In the app, open **Settings > Reminders** on each device. An iPhone needs Little Dumpling on the home screen first.
 
 The app works out the next 30 days of reminders and hands the finished list to the database, which checks it once a minute. Message text is encrypted so only your browser can read it on the way.
+
+</details>
+
+<details>
+<summary><strong>Google Calendar (optional)</strong></summary>
+
+Under **Edge Functions**, deploy a function named `google` with the contents of [`supabase/functions/google/index.ts`](supabase/functions/google/index.ts), and turn off **Verify JWT** for it: it asks the database itself who is calling. If you use your own project, change the three addresses at the top first. Then each person can paste their own calendar’s secret address in **Settings > Google Calendar**. It only reads, only fetches that one kind of Google link, keeps nothing and holds no secrets (`tests/google.test.mjs`).
 
 </details>
 
