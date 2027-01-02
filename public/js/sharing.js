@@ -2,6 +2,7 @@
 // Ticking and adding to lists works offline and is sent later. Notes are saved while online, so nobody's words get overwritten.
 import * as cloud from './cloud.js';
 import { requestRender, link, toast } from './core.js';
+import { readPlan } from './plan-share.js';
 
 const KEY = 'daybook-shared', blank = owner => ({ owner, tag: '', view: null, queue: [], drafts: {} });
 const me = () => cloud.user()?.id || '';
@@ -26,6 +27,13 @@ export function applied(things, queue) {
   });
 }
 export const things = () => applied(box().view?.things || [], box().queue);
+// Plans on everyone's calendar. Worked out once per answer from the server, because the calendar asks for every day it draws.
+let planned = { from: null, list: [] };
+export function sharedPlans() {
+  const from = box().view?.things || null;
+  if (planned.from !== from) planned = { from, list: (from || []).filter(t => t.kind === 'plan').map(t => { const p = readPlan(t.body); return p && { ...p, id: 'sh:' + t.id, type: 'plan', title: t.title, goal: '', shared: t }; }).filter(Boolean) };
+  return planned.list;
+}
 export const thing = id => things().find(t => t.id === id);
 
 const WORDS = { PGRST202: 'Sharing isn’t set up in the database yet.' };

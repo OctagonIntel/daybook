@@ -107,7 +107,7 @@ function fromHome() {
   return h('details', { class: 'block cook', open: ui.open.cook ?? true, ontoggle: e => { ui.open.cook = e.target.open; } }, h('summary', {}, 'Cook from what’s home'),
     shown.length ? h('ul', { class: 'list' }, shown.map(x => h('li', {}, h('span', { class: 'itemtext' }, h('span', {}, h('span', { class: 'title' }, x.m.title), h('span', { class: 'meta' + (x.need.length ? '' : ' ready') }, x.need.length ? `You have ${x.have} of ${x.total}. Missing ${x.need.slice(0, 3).join(', ')}${x.need.length > 3 ? ` and ${x.need.length - 3} more` : ''}` : 'Everything is here'))),
       h('span', { class: 'cookdo' }, x.need.length > 0 && can('shopping.add') && h('button', { class: 'quiet', k: 'cookbuy' + x.m.title, onclick: () => { const { added } = act('shopping.add', x.need.map(text => ({ text, source: x.m.id, from: x.m.title }))); toast(added ? `${added} ${added === 1 ? 'item' : 'items'} added to your list` : 'Already on your list'); } }, 'Buy missing'),
-      slot && h('button', { k: 'cook' + x.m.title, title: `Plans it for ${slot.say}`, onclick: () => plan(x) }, 'Plan it'))))) : h('p', { class: 'meta' }, 'Nothing matches yet. Give a meal its ingredients once, and it shows up here whenever you have them.'),
+      slot && h('button', { k: 'cook' + x.m.title, title: `Plans it for ${slot.say}`, onclick: () => plan(x) }, 'Plan it'))))) : h('p', { class: 'meta' }, 'The pot’s still empty. Give a meal its ingredients once, and it shows up here whenever you have them.'),
     list.length > 3 && h('button', { class: 'quiet', onclick: () => { ui.open.cookall = !ui.open.cookall; requestRender(); } }, ui.open.cookall ? 'Show fewer' : `${list.length - 3} more`));
 }
 
@@ -218,7 +218,7 @@ function archive(now, target) {
 }
 
 register({
-  id: 'meals', name: 'Meals', about: 'Plan meals. Eaten ones go to your food log, and ingredients to your buy list.',
+  id: 'meals', name: 'Meals', about: 'The week’s menu. Eaten meals go to your food log, ingredients to your buy list.',
   signals: [{ id: 'meals.made', label: 'Planned meals eaten', count: d => mealsOn(d).filter(m => m.made).length }],
   actions: {
     'meals.on': mealsOn, 'meals.home': cookable,

@@ -3,6 +3,7 @@ import { h, ui, settings, set, link, today, toast, act, can, requestRender } fro
 import { remind, user } from './cloud.js';
 import { KINDS, setup, schedule, discreet } from './remind-plan.js';
 import { plansOn, isDone } from './modules/plans.js';
+import { medsOn, taken } from './modules/care-day.js';
 import { journeys } from './modules/journeys.js';
 import { ratingOf } from './modules/rating.js';
 import { pointsOn } from './modules/training.js';
@@ -53,7 +54,7 @@ document.addEventListener('signed-out', () => { turnOff(); });
 export function coming() {
   const goals = new Map(journeys().filter(g => !g.done).map(g => [g.id, g]));
   const list = schedule({ today: today(), now: Date.now(), saved: settings().remind, what: {
-    name: baoName(), plansOn: d => (can('plans.add') ? plansOn(d) : []), done: isDone,
+    name: baoName(), plansOn: d => (can('plans.add') ? plansOn(d) : []), done: isDone, meds: d => (can('rating.on') ? medsOn(d).filter(m => m.time && !taken(m, d)) : []),
     steps: (act('goals.steps') || []).filter(s => goals.has(s.goal)).map(s => ({ ...s, goalName: goals.get(s.goal).title })), muted: Object.fromEntries([...goals.values()].filter(g => g.quiet).map(g => [g.id, true])),
     rated: d => !!ratingOf(d), studied: d => !can('study.on') || act('study.on', d) > 0, trained: d => !can('training.days') || pointsOn(d) > 0, checked: d => !can('chat.view') || !!act('chat.checked', d), cycle: act('cycle.ahead'),
   } });
@@ -90,7 +91,7 @@ export function reminderSettings() {
     ui.remindError && h('p', { class: 'error', role: 'alert' }, ui.remindError),
     row('Hide details', !!settings().discreet, v => set('settings', { type: 'settings', discreet: v }), 'Notifications don’t name your plans or goals, so a locked screen gives nothing away', 'discreet'),
     h('h4', {}, 'What to remind you about'),
-    KINDS.map(({ id }) => k[id]).filter(x => ({ study: can('study.on'), training: can('training.days'), checkin: can('chat.view'), cycle: can('cycle.ahead'), fertile: !!act('cycle.fertility') })[x.id] ?? true).map(x => h('div', { class: 'remind' }, row(x.name, x.on, v => save(x.id, { on: v }), x.about, x.id), x.on && h('div', { class: 'row' }, extra(x)))),
+    KINDS.map(({ id }) => k[id]).filter(x => ({ study: can('study.on'), training: can('training.days'), checkin: can('chat.view'), meds: can('rating.on') && !settings().nocare, cycle: can('cycle.ahead'), fertile: !!act('cycle.fertility') })[x.id] ?? true).map(x => h('div', { class: 'remind' }, row(x.name, x.on, v => save(x.id, { on: v }), x.about, x.id), x.on && h('div', { class: 'row' }, extra(x)))),
     can('study.on') && row('When I wander off while studying', wander, v => save('wander', { on: v }), 'A nudge as soon as you leave the clock', 'wander'),
     goals.length > 0 && k.steps.on && [h('h4', {}, 'Goals that may remind you'), goals.map(g => row(g.title, !g.quiet, v => set(g.id, { quiet: !v }), '', g.id))],
     h('p', { class: 'meta' }, next.length ? `Coming next: ${next.map(n => `${n.title} (${new Date(n.at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })})`).join(', ')}.` : 'Nothing is coming up with these choices.'),

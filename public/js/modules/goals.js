@@ -66,7 +66,7 @@ function form(goal) {
 }
 
 register({
-  id: 'goals', name: 'Goals', about: 'Long-term goals with dated steps, and small targets that count by themselves.',
+  id: 'goals', name: 'Goals', about: 'The long road with its stops marked, and small targets that count themselves.',
   signals: [{ id: 'goals.check', label: 'I’ll count it myself', insight: 'Goal progress logged', count: checks }],
   actions: { 'goals.list': goals, 'goals.steps': steps, 'goals.finish': tickStep },
   insights() {

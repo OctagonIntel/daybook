@@ -58,7 +58,7 @@ function comingLater(age) {
 }
 
 register({
-  id: 'insights', name: 'Insights', about: 'How things are going, and what to do next.',
+  id: 'insights', name: 'Insights', about: 'What the tea leaves say, except it’s your own numbers.',
   view() {
     const age = daysBetween(firstDay(), today()) + 1, spans = SPANS.filter(([, , from]) => age >= from), length = spans.some(([n]) => n === ui.span) ? ui.span : spans.at(-1)[0] > 30 ? 30 : spans.at(-1)[0];
     const span = range(addDays(today(), 1 - Math.min(length, Math.max(7, age))), today()), chapters = [];

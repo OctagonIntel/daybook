@@ -38,7 +38,7 @@ function chart(days) {
 }
 
 register({
-  id: 'training', name: 'Training', about: 'Log sessions and collect points each day.',
+  id: 'training', name: 'Training', about: 'From a walk round the harbour to a proper sweat. It all earns points.',
   signals: [{ id: 'training.done', label: 'Training sessions', insight: 'Trained', count: d => on('workout', d).length }, { id: 'training.aim', label: 'Days with full training points', goalOnly: true, count: d => (pointsOn(d) >= aim() ? 1 : 0) }],
   measures: [{ id: 'training.points', label: 'Training points a day', value: d => pointsOn(d), show: n => n.toFixed(0) }],
   actions: { 'training.days': () => activeDays().size },

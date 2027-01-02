@@ -245,7 +245,7 @@ function homeSection() {
 
 register({
   id: 'shopping', // kept from when this was only a shopping list, so saved settings and items still apply
-  name: 'Food', label: () => (counting() ? 'Food' : 'Kitchen'), about: 'What you eat, what’s at home, and a list to buy.',
+  name: 'Food', label: () => (counting() ? 'Food' : 'Kitchen'), about: 'What you ate, what’s in the cupboard, and what the market still has.',
   get signals() { return counting() ? this.counts : []; },
   counts: [
     { id: 'food.logged', label: 'Days with food logged', goalOnly: true, count: d => (on('eat', d).length ? 1 : 0) },
