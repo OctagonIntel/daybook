@@ -4,8 +4,8 @@ import { THEMES } from './looks.js';
 import { bao, baoName } from './modules/bao.js';
 
 const save = patch => set('settings', { type: 'settings', ...patch });
-// Nothing saved yet except choices made right here. Waits for the first answer from the server, so nobody's full book looks empty.
-export const isFirst = (records, state, saved) => state === 'online' && !saved.welcomed && records.every(r => r.type === 'settings');
+// Nothing saved yet except choices made right here. (Erased entries have no type.) Waits for the first answer from the server, so nobody's full book looks empty.
+export const isFirst = (records, state, saved) => state === 'online' && !saved.welcomed && records.every(r => !r.type || r.type === 'settings');
 export const welcoming = () => !!ui.welcome || (!ui.started && isFirst(everything(), link.state, settings()));
 const end = patch => { save({ welcomed: true }); Object.assign(ui, { welcome: 0, started: true, view: 'calendar' }, patch); requestRender(); scrollTo(0, 0); };
 const to = n => { ui.welcome = n; requestRender(); scrollTo(0, 0); document.querySelector('.welcome h1')?.focus({ preventScroll: true }); };

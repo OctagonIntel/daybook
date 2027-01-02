@@ -1,4 +1,4 @@
-import { nameNote, writeNote, readNote, line } from './note-doc.js';
+import { nameNote, writeNote, readNote, line, picsIn } from './note-doc.js';
 import { readPlan } from './plan-share.js';
 
 // A copy behind a password. The password is stretched many times over, so guessing is slow, and the file can't be changed unnoticed.
@@ -22,7 +22,10 @@ export function fromShared(list, stillThere = () => false) {
     const title = str(t.title, 120), at = str(t.at, 40);
     if (t.kind === 'plan') { const p = readPlan(t.body); if (p) out.push({ id: 'plan:from' + t.id, type: 'plan', goal: '', title, ...p }); }
     else if (t.kind === 'list') out.push({ id: 'note:from' + t.id, type: 'note', title, at, body: writeNote({ look: {}, lines: (Array.isArray(t.entries) ? t.entries.slice(0, 300) : []).map(e => line(e?.got ? 'x' : 'k', [[str(e?.text, 200), '']])) }) });
-    else if (t.kind === 'note') out.push({ id: 'note:from' + t.id, type: 'note', title, at, body: writeNote(readNote(str(t.body, 60000))) });
+    else if (t.kind === 'note') {
+      const note = 'note:from' + t.id, body = writeNote(readNote(str(t.body, 60000))), used = new Set(picsIn(body)), size = n => (Number.isFinite(n) ? n : undefined);
+      out.push({ id: note, type: 'note', title, at, body }, ...(Array.isArray(t.pics) ? t.pics.slice(0, 60) : []).filter(p => used.has(p?.id) && typeof p.data === 'string' && p.data.length <= 95000).map(p => ({ id: p.id, type: 'pic', note, at, strokes: !!p.strokes, data: p.data, w: size(p.w), h: size(p.h) })));
+    }
   }
   return out;
 }

@@ -1,7 +1,9 @@
 // Shared: notes and lists for people you trust. Only what you pick is shared, and only with who you pick.
-import { register, all, h, ui, settle, fmt, monthStart, toast, requestRender, enabled } from '../core.js';
-import { plainBao as bao } from './bao.js';
+import { register, all, h, ui, settle, fmt, monthStart, toast, requestRender, enabled, can, act } from '../core.js';
+import { plainBao as bao, ownDrawings, asPicture } from './bao.js';
 import * as s from '../sharing.js';
+import { picture, addPicture, sendMissing, allPictures } from '../shared-pics.js';
+import { shrink, drawSheet } from '../pictures.js';
 import { readPlan } from '../plan-share.js';
 import { pad, closePad } from '../note-pad.js';
 import { plainNote, joinNotes } from '../note-doc.js';
@@ -66,16 +68,22 @@ function listBody(t) {
     h('div', { class: 'row' }, got.length > 0 && h('button', { onclick: () => s.change(...got.map(e => ({ thing: t.id, id: e.id, gone: true }))) }, `Clear ${got.length} ticked`), own.length > 0 && h('button', { onclick: () => { add(...own); toast(`${own.length} ${own.length === 1 ? 'item' : 'items'} copied from your own list`); } }, `Copy ${own.length} from my list`)),
     s.unsent() > 0 && s.state.error && h('p', { class: 'meta', role: 'status' }, 'Saved here. It’s sent when you’re back online.'));
 }
+// Pictures, for the notepad. What you add waits on this device until you save.
+const picsFor = t => ({
+  get: id => picture(t, id), mine: ownDrawings, copy: d => addPicture(t.id, asPicture(d)),
+  photo: async file => { try { return addPicture(t.id, await shrink(file)); } catch { toast('That picture couldn’t be opened here'); return null; } },
+  draw: async id => { const data = await drawSheet(id && picture(t, id)?.data); return data ? addPicture(t.id, { strokes: true, data }) : null; },
+});
 // The title of a list, and the title and text of a note. What you type is kept on this device until it's saved.
 function words(t) {
   const d = s.draft(t.id), now = d || t, title = h('input', { class: 'sharedtitle', 'aria-label': 'Title', maxlength: 120, value: now.title, k: 'st' + t.id }), note = t.kind === 'note';
   let body = now.body || '';
-  const save = base => busy(async () => { const v = { title: title.value.trim() || t.title, body: note ? body : '' }, r = await s.ask('save', { thing: t.id, kind: t.kind, ...v, base }); if (r) { settle(title); s.setDraft(t.id, null); toast('Saved'); } });
+  const save = base => busy(async () => { const v = { title: title.value.trim() || t.title, body: note ? body : '' }; if (note) try { await sendMissing(t, body); } catch (e) { return toast(s.explain(e)); } const r = await s.ask('save', { thing: t.id, kind: t.kind, ...v, base }); if (r) { settle(title); s.setDraft(t.id, null); toast('Saved'); } });
   const typed = () => { const first = !s.draft(t.id); s.setDraft(t.id, { title: title.value, body: note ? body : '', base: s.draft(t.id)?.base || t.rev }); if (first) { saving.hidden = false; requestRender(); } };
   title.addEventListener('input', typed);
   const drop = () => { settle(title); s.setDraft(t.id, null); requestRender(); }, clash = d && d.base !== t.rev;
   const saving = h('div', { class: 'row' }, h('button', { class: 'primary', disabled: !!ui.sharing }, 'Save'), h('button', { type: 'button', onclick: drop }, 'Undo changes')); saving.hidden = !d || clash;
-  return h('form', { class: 'words', onsubmit: e => { e.preventDefault(); const x = s.draft(t.id); if (x && x.base === t.rev) save(x.base); } }, title, note && pad('shared' + t.id, body, { label: 'Note', hint: 'Write something…', max: 60000, stay: () => ui.view === 'shared' && ui.sharedopen === t.id, change: v => { body = v; typed(); } }),
+  return h('form', { class: 'words', onsubmit: e => { e.preventDefault(); const x = s.draft(t.id); if (x && x.base === t.rev) save(x.base); } }, title, note && pad('shared' + t.id, body, { label: 'Note', hint: 'Write something…', max: 60000, stay: () => ui.view === 'shared' && ui.sharedopen === t.id, change: v => { body = v; typed(); }, pics: picsFor(t) }),
     clash && h('div', { class: 'clash', role: 'alert' }, h('p', {}, h('strong', {}, `${t.edited || 'Someone'} changed this while you were writing.`), ' Their version:'), h('p', { class: 'theirs' }, [t.title !== d.title && t.title, plainNote(t.body)].filter(Boolean).join('\n') || 'Empty'),
       h('div', { class: 'row' }, note && t.body && h('button', { type: 'button', class: 'primary', onclick: () => { const both = joinNotes(t.body, body); if (both.length > 60000) return toast('Together they’re too long for one note'); s.setDraft(t.id, { title: title.value, body: both, base: t.rev }); settle(title); requestRender(); } }, 'Put both together'), h('button', { type: 'button', onclick: () => save(t.rev) }, 'Use mine'), h('button', { type: 'button', onclick: drop }, 'Use theirs'))),
     saving);
@@ -84,7 +92,7 @@ function one(t) {
   const on = s.people().filter(p => p.state === 'on'), pick = (p, yes) => busy(() => s.ask('with', { thing: t.id, people: yes ? [...t.people, p.id] : t.people.filter(x => x !== p.id) }));
   return [h('button', { class: 'quiet back', onclick: () => { closePad(); go({ sharedopen: '', shareend: '' }); } }, '‹ Shared'), words(t), h('p', { class: 'meta' }, [who(t), t.edited && `last changed by ${t.edited}`, fmt(t.at.slice(0, 10), { day: 'numeric', month: 'short' })].filter(Boolean).join(' · ')), t.kind === 'list' && listBody(t),
     t.mine && h('section', { class: 'block' }, h('h3', {}, 'Who can see and change it'), on.length ? on.map(p => { const b = h('input', { type: 'checkbox', k: 'sw' + p.id, disabled: !!ui.sharing, onchange: e => pick(p, e.target.checked) }); b.checked = t.people.includes(p.id); return h('label', { class: 'setting' }, h('div', { class: 'named' }, h('span', { class: 'face' }, bao(p.face)), h('span', {}, p.name)), b); }) : h('p', { class: 'meta' }, 'Only you. Connect with someone on the Shared page first.')),
-    h('div', { class: 'row block' }, ui.shareend === t.id ? [h('p', {}, t.mine ? (t.with.length ? `Delete “${t.title}” for everyone? This can’t be undone.` : `Delete “${t.title}”? This can’t be undone.`) : `Stop seeing “${t.title}”? ${t.owner} keeps it, and can add you again.`),
+    h('div', { class: 'row block' }, t.kind === 'note' && can('notes.keep') && h('button', { class: 'quiet', disabled: !!ui.sharing, onclick: () => busy(async () => { const pics = await allPictures(t), id = act('notes.keep', { title: t.title, body: t.body, pics }); closePad(); ui.sharedopen = ''; act('notes.open', id); toast(pics.length < (t.pics || []).length ? 'Copied to your own notes, but some pictures couldn’t be fetched' : 'Copied to your own notes'); }) }, 'Copy to my notes'), ui.shareend === t.id ? [h('p', {}, t.mine ? (t.with.length ? `Delete “${t.title}” for everyone? This can’t be undone.` : `Delete “${t.title}”? This can’t be undone.`) : `Stop seeing “${t.title}”? ${t.owner} keeps it, and can add you again.`),
       h('button', { class: 'danger', disabled: !!ui.sharing, onclick: () => busy(async () => { if (await s.ask('leave', { thing: t.id }) !== undefined) { s.setDraft(t.id, null); go({ sharedopen: '', shareend: '' }); } }) }, t.mine ? 'Delete it' : 'Leave it'), h('button', { onclick: () => { ui.shareend = ''; requestRender(); } }, 'Keep it')]
       : h('button', { class: 'quiet', onclick: () => { ui.shareend = t.id; requestRender(); } }, t.mine ? 'Delete' : 'Leave'))];
 }

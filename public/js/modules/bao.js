@@ -23,6 +23,9 @@ const SWEAT = { id: 'sweat', name: 'a sweatband', where: 'head', art: [P('M25 40
 export const baoName = () => settings().bao || 'Bao';
 const nodes = art => art.map(([tag, attrs]) => svg(tag, attrs));
 export function drawingNodes(d) { return (d.strokes || []).map(s => svg('path', { d: s.d, fill: 'none', stroke: s.c, 'stroke-width': s.w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })); }
+// Your own drawings, to put in a note.
+export const ownDrawings = () => (can('bao.on') ? all('drawing').map(d => ({ ...d, face: () => sticker(d) })) : []);
+export const asPicture = d => ({ strokes: true, data: JSON.stringify({ w: 100, h: 100, strokes: d.strokes || [] }) });
 export const sticker = d => svg('svg', { viewBox: '0 0 100 100', class: 'sticker', role: 'img', 'aria-label': d.name || 'Drawing' }, ...drawingNodes(d));
 
 // Everything earned is worked out from what you did, so nothing can go missing or be counted twice.

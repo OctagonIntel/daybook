@@ -51,11 +51,22 @@ export async function setPassword(pass, password) {
   await handBack(pass);
   return false;
 }
-// Changing it from Settings. The old password is checked by signing in with it once more, which also counts as having just signed in.
+// Proof that it's really you, for anything that matters: signs in once more, which gives a separate pass from just now.
+async function prove(password, code) {
+  const pass = await knock(user().email, password);
+  if (!pass.factor) return pass;
+  try { if (!code) throw Object.assign(new Error('Code needed'), { code: 'code_needed', status: 400 }); return await withCode(pass, code); } catch (e) { handBack(pass); throw e; }
+}
+const proven = async (password, code, fn) => { const pass = await prove(password, code); try { return await fn(pass.access); } finally { handBack(pass); } };
+export const deleteAccount = (password, code) => proven(password, code, t => call('/rest/v1/rpc/account_delete', { token: t, body: {} }));
+export const emptyAccount = (password, code) => proven(password, code, t => call('/rest/v1/rpc/account_empty', { token: t, body: {} }));
+// Nothing changes until the links in the emails are opened. True if the server didn't ask for that.
+export const changeEmail = (password, code, email) => proven(password, code, async t => (await call('/auth/v1/user?redirect_to=' + encodeURIComponent(location.origin + location.pathname), { method: 'PUT', token: t, body: { email } })).email?.toLowerCase() === email.toLowerCase());
+export const renew = async () => { await token(read()?.access); }; // picks up a changed email
+// Changing it from Settings.
 export async function changePassword(old, password, code) {
-  let pass = await knock(user().email, old);
+  const pass = await prove(old, code);
   try {
-    if (pass.factor) { if (!code) throw Object.assign(new Error('Code needed'), { code: 'code_needed', status: 400 }); pass = await withCode(pass, code); }
     await call('/auth/v1/user', { method: 'PUT', token: pass.access, body: { password, current_password: old } });
   } catch (e) { handBack(pass); throw e; }
   keep(unpass(pass));
@@ -68,8 +79,17 @@ export async function startTwoStep() {
   const f = await call('/auth/v1/factors', { token: t, body: { factor_type: 'totp', friendly_name: 'Authenticator app', issuer: 'Little Dumpling' } });
   return { id: f.id, picture: f.totp.qr_code, secret: f.totp.secret };
 }
-export async function endTwoStep(code) { const id = await twoStep(); if (!id) return; await finishTwoStep(id, code); await call('/auth/v1/factors/' + id, { method: 'DELETE', token: await token() }); await token(read().access); }
+export async function endTwoStep(code) { const id = await twoStep(); if (!id) return; await finishTwoStep(id, code); await account('spare', { make: false }).catch(() => {}); await call('/auth/v1/factors/' + id, { method: 'DELETE', token: await token() }); await token(read().access); }
 export async function finishTwoStep(id, code) { finish(await stepTwo({ access: await token() }, id, code)); }
+
+// A spare code, for when the authenticator app is gone. Making one needs a code from the app first; using one turns two-step sign-in off.
+export const makeSpare = () => account('spare', { make: true });
+export async function newSpare(code) { await finishTwoStep(await twoStep(), code); return makeSpare(); }
+export async function useSpare(pass, code) {
+  const said = await call('/rest/v1/rpc/account_use_spare', { token: pass.access, body: { code } });
+  if (said !== 'ok') throw Object.assign(new Error(said), { code: 'spare_' + said, status: 400 });
+  return { ...pass, factor: '' };
+}
 
 // Ends every other sign-in to this account. They find out within the hour, when their short pass runs out.
 export const signOutOthers = async () => call('/auth/v1/logout?scope=others', { token: await token(), body: {} });
@@ -99,6 +119,7 @@ async function rest(path, body) {
   }
 }
 export const remind = (name, body) => rest('rpc/reminder_' + name, body);
+export const account = (name, body = {}) => rest('rpc/account_' + name, body);
 export const share = (name, body) => rest('rpc/share_' + name, body);
 export const push = ops => rest('rpc/apply_ops', { ops });
 export async function pull(since) {

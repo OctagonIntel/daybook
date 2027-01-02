@@ -9,6 +9,15 @@ export function missing(p) {
 // The link from the email brings a short-lived pass behind the #. Take it out of the address before anything else happens.
 export function passIn(hash) {
   const q = new URLSearchParams(hash.replace(/^#/, ''));
-  if (q.get('type') === 'recovery' && q.get('access_token')) return { access: q.get('access_token'), refresh: q.get('refresh_token') || '', expires: Number(q.get('expires_in')) || 3600 };
+  const kind = { recovery: 'reset', email_change: 'email' }[q.get('type')];
+  if (kind && q.get('access_token')) return { kind, access: q.get('access_token'), refresh: q.get('refresh_token') || '', expires: Number(q.get('expires_in')) || 3600 };
+  if (/other email/.test(q.get('message') || '')) return { kind: 'half' }; // a new address is confirmed from both mailboxes
   return q.get('error_code') || q.get('error') ? { failed: true } : null;
+}
+// What to call a device, from how its browser introduces itself.
+export function deviceName(agent) {
+  const a = String(agent || ''), first = list => list.find(([r]) => r.test(a))?.[1];
+  const what = first([[/iPhone/, 'iPhone'], [/iPad/, 'iPad'], [/Android.*Mobile/, 'Android phone'], [/Android/, 'Android tablet'], [/Windows/, 'Windows computer'], [/CrOS/, 'Chromebook'], [/Macintosh/, 'Mac'], [/Linux/, 'Linux computer']]);
+  const how = first([[/Edg/, 'Edge'], [/OPR|Opera/, 'Opera'], [/SamsungBrowser/, 'Samsung Internet'], [/Firefox|FxiOS/, 'Firefox'], [/Chrome|CriOS/, 'Chrome'], [/Safari/, 'Safari']]);
+  return [what || 'A device', how].filter(Boolean).join(', ');
 }

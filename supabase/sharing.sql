@@ -38,6 +38,11 @@ create table if not exists sharing.entries (
   thing uuid not null references sharing.things (id) on delete cascade, id text not null check (length(id) between 1 and 60),
   box bytea not null, got boolean not null default false, at timestamptz not null default clock_timestamp(), primary key (thing, id)
 );
+-- Pictures in shared notes. One never changes once it's here, so nobody has to fetch it twice, and it goes when the note stops showing it.
+create table if not exists sharing.pics (
+  thing uuid not null references sharing.things (id) on delete cascade, id text not null check (id ~ '^pic:[0-9a-f]{20}$'),
+  box bytea not null, primary key (thing, id)
+);
 -- Names and words are scrambled like everything else people write ("box"). This moves any that were readable.
 do $$ begin
   if exists (select 1 from information_schema.columns where table_schema = 'sharing' and table_name = 'people' and column_name = 'name') then
@@ -56,6 +61,7 @@ alter table sharing.links enable row level security;
 alter table sharing.things enable row level security;
 alter table sharing.members enable row level security;
 alter table sharing.entries enable row level security;
+alter table sharing.pics enable row level security;
 
 -- Who is asking. Everything below starts with this.
 create or replace function sharing.me() returns uuid language plpgsql stable set search_path = '' as $$
@@ -110,7 +116,8 @@ begin
         'edited', case when t.edited <> me then sharing.named(t.edited) end,
         'with', coalesce((select jsonb_agg(sharing.named(m.user_id) order by sharing.named(m.user_id)) from sharing.members m where m.thing = t.id and m.user_id <> me), '[]'),
         'people', case when t.owner = me then coalesce((select jsonb_agg(l.id order by l.id) from sharing.members m join sharing.links l on me in (l.host, l.guest) and m.user_id in (l.host, l.guest) where m.thing = t.id), '[]') else '[]' end,
-        'entries', coalesce((select jsonb_agg(jsonb_build_object('id', e.id, 'text', sealed.open(e.box) ->> 'text', 'got', e.got) order by e.at, e.id) from sharing.entries e where e.thing = t.id), '[]')) order by t.at desc, t.id)
+        'entries', coalesce((select jsonb_agg(jsonb_build_object('id', e.id, 'text', sealed.open(e.box) ->> 'text', 'got', e.got) order by e.at, e.id) from sharing.entries e where e.thing = t.id), '[]'),
+        'pics', coalesce((select jsonb_agg(p.id order by p.id) from sharing.pics p where p.thing = t.id), '[]')) order by t.at desc, t.id)
       from sharing.things t cross join lateral (select sealed.open(t.box) as v) w where sharing.sees(me, t.id)), '[]')) into v;
   tag := md5(v::text);
   if tag = seen then return null; end if;
@@ -187,8 +194,31 @@ begin
   end if;
   if not sharing.sees(me, share_save.thing) then raise exception 'Not found'; end if;
   update sharing.things t set box = words, rev = t.rev + 1, edited = me, at = now() where t.id = share_save.thing and t.rev = base returning t.rev, t.kind into now_at, was;
+  if now_at is not null then delete from sharing.pics p where p.thing = share_save.thing and position(p.id in share_save.body) = 0; end if;
   if now_at is not null then perform sharing.tell_all(share_save.thing, me, case was when 'list' then ' renamed this list' when 'plan' then ' changed this plan' else ' changed this note' end); end if;
   return coalesce(now_at, 0);
+end $$;
+
+-- Adds a picture to a shared note. Only a picture or a drawing gets in, and only for people who can see the note.
+create or replace function public.share_picture(thing uuid, id text, picture jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+declare me uuid := sharing.me(); host uuid; drawn boolean := coalesce((picture ->> 'strokes')::boolean, false); what text := picture ->> 'data';
+begin
+  select t.owner into host from sharing.things t where t.id = share_picture.thing and t.kind = 'note' and sharing.sees(me, t.id) for update;
+  if host is null then raise exception 'Not found'; end if;
+  if what is null or length(what) > 95000 or what !~ (case when drawn then '^\{' else '^data:image/(webp|jpeg|png);base64,' end) then raise exception 'That picture can’t be shared'; end if;
+  if (select count(*) from sharing.pics p where p.thing = share_picture.thing) >= 60 then raise exception 'That’s the most pictures one shared note can hold'; end if;
+  if (select count(*) from sharing.pics p join sharing.things t on t.id = p.thing where t.owner = host) >= 400 then raise exception 'That’s the most pictures that can be shared. Delete a shared note first.'; end if;
+  insert into sharing.pics values (share_picture.thing, share_picture.id, sealed.shut(jsonb_build_object('strokes', drawn, 'data', what, 'w', (picture ->> 'w')::int, 'h', (picture ->> 'h')::int))) on conflict do nothing;
+end $$;
+-- Hands over pictures, a few at a time.
+create or replace function public.share_pictures(thing uuid, ids jsonb) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare me uuid := sharing.me();
+begin
+  if not sharing.sees(me, share_pictures.thing) then raise exception 'Not found'; end if;
+  if jsonb_typeof(ids) is distinct from 'array' or jsonb_array_length(ids) > 12 then raise exception 'Too many at once'; end if;
+  return coalesce((select jsonb_agg(sealed.open(p.box) || jsonb_build_object('id', p.id)) from sharing.pics p where p.thing = share_pictures.thing and p.id in (select jsonb_array_elements_text(ids))), '[]');
 end $$;
 
 -- The owner picks who can see it, from people who are connected with them. The list replaces the one before.
@@ -241,5 +271,5 @@ begin
 end $$;
 
 revoke all on function sharing.me(), sharing.sees(uuid, uuid), sharing.named(uuid), sharing.tell(uuid, text, text, text, interval), sharing.tell_all(uuid, uuid, text), sharing.hush() from public, anon, authenticated;
-revoke all on function public.share_view(text), public.share_me(text, text), public.share_invite(boolean), public.share_join(text), public.share_answer(uuid, boolean), public.share_save(uuid, text, text, text, int), public.share_with(uuid, jsonb), public.share_leave(uuid), public.share_entries(jsonb) from public, anon;
-grant execute on function public.share_view(text), public.share_me(text, text), public.share_invite(boolean), public.share_join(text), public.share_answer(uuid, boolean), public.share_save(uuid, text, text, text, int), public.share_with(uuid, jsonb), public.share_leave(uuid), public.share_entries(jsonb) to authenticated;
+revoke all on function public.share_view(text), public.share_me(text, text), public.share_invite(boolean), public.share_join(text), public.share_answer(uuid, boolean), public.share_save(uuid, text, text, text, int), public.share_with(uuid, jsonb), public.share_leave(uuid), public.share_entries(jsonb), public.share_picture(uuid, text, jsonb), public.share_pictures(uuid, jsonb) from public, anon;
+grant execute on function public.share_view(text), public.share_me(text, text), public.share_invite(boolean), public.share_join(text), public.share_answer(uuid, boolean), public.share_save(uuid, text, text, text, int), public.share_with(uuid, jsonb), public.share_leave(uuid), public.share_entries(jsonb), public.share_picture(uuid, text, jsonb), public.share_pictures(uuid, jsonb) to authenticated;

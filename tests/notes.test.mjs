@@ -43,7 +43,7 @@ test('pictures, tables and dividers are saved, and only what belongs in them', (
   assert.ok(n.writeNote(make(['p', 'a'])).startsWith('{"v":1,')); assert.ok(n.writeNote(d).startsWith('{"v":2,'));
   for (const bad of [['i', { id: 'javascript:x' }], ['i', null], ['i'], ['t', { rows: 5 }], ['t', { rows: [] }], ['t', []]]) assert.deepEqual(shape(n.readNote(JSON.stringify({ v: 1 }).replace('}', `,"lines":[${JSON.stringify(bad)},["p","ok"]]}`))), ['p:ok']);
   const t = n.readNote(JSON.stringify({ v: 2 }).replace('}', `,"lines":[["t",{"rows":[["a"],["b",${'1,'.repeat(20)}2],7],"tint":"x y"}]]}`)).lines; assert.equal(t[0].x.rows.length, 2); assert.ok(t[0].x.rows.every(r => r.length === n.MOST.cols)); assert.equal(t[0].x.tint, ''); assert.equal(t[1].t, 'p');
-  assert.deepEqual(shape(n.readNote(n.withoutPics(n.writeNote(d)))), ['h:Trip', 't#', 'r#', 'p:']); assert.deepEqual(shape(n.readNote(n.addPics('', [ID]))), ['i#', 'p:']); assert.deepEqual(shape(n.readNote(n.addPics('old', [ID]))), ['p:old', 'i#', 'p:']);
+  assert.deepEqual(shape(n.readNote(n.swapPics(n.writeNote(d), new Map()))), ['h:Trip', 't#', 'r#', 'p:']); assert.deepEqual(shape(n.readNote(n.addPics('', [ID]))), ['i#', 'p:']); assert.deepEqual(shape(n.readNote(n.addPics('old', [ID]))), ['p:old', 'i#', 'p:']);
 });
 test('words around a picture behave', () => {
   const pic = n.block('i', { id: ID }); let r = n.putBlock(make(['p', 'a'], ['p', '']), at(1, 0), pic); assert.deepEqual(shape(r.d), ['p:a', 'i#', 'p:']); assert.deepEqual(r.at, at(2, 0));

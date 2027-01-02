@@ -26,23 +26,24 @@ const HEX = /^#[0-9a-f]{6}$/i, num = (v, base) => (typeof v === 'number' && Numb
 export const safeOwn = (o, base) => ({ hue: num(o?.hue, base.hue), tint: num(o?.tint, base.tint), accent: o?.accent === '' || HEX.test(o?.accent) ? o.accent : base.accent, heat: Array.isArray(o?.heat) ? (o.heat.length === 5 && o.heat.every(c => HEX.test(c)) ? o.heat : base.heat) : o?.heat && ['from', 'to', 'strong'].every(k => Number.isFinite(o.heat[k])) ? o.heat : base.heat });
 export const theme = () => { const s = settings(); return s.theme === 'own' ? { ...THEMES.ember, name: 'Your own', ...safeOwn(s.own, THEMES.ember) } : THEMES[s.theme] || THEMES.ember; };
 // The colours one theme gives the page; the picker uses it for its previews too.
-export function paper(t, dark) {
+export function paper(t, dark, strong) {
   const c = (l, k = 1) => `oklch(${l} ${(t.tint * k).toFixed(4)} ${t.hue})`, ink = dark ? '#efeae5' : '#2b2622', accent = t.accent ? visible(t.accent, dark) : ink;
   return {
-    ground: dark ? c(0.19) : c(0.965), sheet: dark ? c(0.235, 1.1) : c(0.993, 0.35), line: dark ? c(0.345, 1.2) : c(0.882, 1.3), press: dark ? c(0.285, 1.2) : c(0.926, 1.3), soft: dark ? c(0.735) : c(0.48, 1.2),
-    ink, act: accent, 'act-ink': textOn(accent), danger: dark ? '#eda292' : '#9c4636', met: dark ? '#86bb9b' : '#3d7657',
+    ground: dark ? c(0.19) : c(0.965), sheet: dark ? c(0.235, 1.1) : c(0.993, 0.35), line: strong ? (dark ? c(0.62) : c(0.55)) : dark ? c(0.345, 1.2) : c(0.882, 1.3), press: dark ? c(0.285, 1.2) : c(0.926, 1.3), soft: strong ? (dark ? c(0.9) : c(0.34)) : dark ? c(0.735) : c(0.48, 1.2),
+    ink: strong ? (dark ? '#ffffff' : '#120f0d') : ink, act: accent, 'act-ink': textOn(accent), danger: dark ? '#eda292' : '#9c4636', met: dark ? '#86bb9b' : '#3d7657',
   };
 }
 export const isDark = () => { const m = settings().mode; return m === 'dark' || (m !== 'light' && night.matches); };
 const night = matchMedia('(prefers-color-scheme: dark)');
+const sharp = matchMedia('(prefers-contrast: more)');
 let last = '';
 export function applyLooks() {
-  const s = settings(), t = theme(), dark = isDark(), root = document.documentElement;
-  const now = JSON.stringify([t, dark, s.size, s.space, s.corners, s.font]);
+  const s = settings(), t = theme(), dark = isDark(), strong = s.contrast === 'strong' || (s.contrast !== 'normal' && sharp.matches), root = document.documentElement;
+  const now = JSON.stringify([t, dark, s.size, s.space, s.corners, s.font, strong]);
   if (now === last) return;
   last = now;
   const vars = {
-    ...paper(t, dark), blank: dark ? `oklch(0.222 ${(t.tint * 1.05).toFixed(4)} ${t.hue})` : `oklch(0.981 ${(t.tint * 0.6).toFixed(4)} ${t.hue})`,
+    ...paper(t, dark, strong), blank: dark ? `oklch(0.222 ${(t.tint * 1.05).toFixed(4)} ${t.hue})` : `oklch(0.981 ${(t.tint * 0.6).toFixed(4)} ${t.hue})`,
     r: { square: '2px', round: '18px' }[s.corners] || '8px', card: { square: '3px', round: '26px' }[s.corners] || '14px', gap: { tight: '.72', airy: '1.3' }[s.space] || '1',
     font: { serif: '"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif', rounded: 'ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", Nunito, "Segoe UI Variable Text", system-ui, sans-serif', mono: 'ui-monospace, "Cascadia Code", Consolas, Menlo, monospace' }[s.font] || '"Segoe UI Variable Text", "Avenir Next", "Segoe UI", Roboto, system-ui, sans-serif',
   };
@@ -52,4 +53,4 @@ export function applyLooks() {
   root.style.fontSize = { small: '15px', large: '18px', huge: '20px' }[s.size] || '16px';
   document.querySelectorAll('meta[name=theme-color]').forEach(m => { m.content = dark ? '#171412' : '#f6f3f0'; });
 }
-night.addEventListener('change', applyLooks);
+night.addEventListener('change', applyLooks); sharp.addEventListener('change', applyLooks);

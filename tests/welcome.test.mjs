@@ -12,3 +12,6 @@ test('the welcome is only for an empty book, and only once', () => {
   assert.equal(isFirst([{ type: 'note', deleted: true }], 'online', {}), false); // emptied on purpose, not new
   for (const state of ['connecting', 'offline', 'error', 'locked', 'setup']) assert.equal(isFirst([], state, {}), false, state);
 });
+test('after erasing everything the welcome is there again', () => {
+  assert.equal(isFirst([{ id: 'day:1' }, { id: 'settings', type: 'settings' }], 'online', {}), true); assert.equal(isFirst([{ id: 'a', type: 'plan' }], 'online', {}), false);
+});

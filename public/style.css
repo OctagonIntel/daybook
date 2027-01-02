@@ -800,3 +800,10 @@ nav button, .moregrid button { position: relative; } .news { position: absolute;
 .welcomelist { display: grid; gap: 10px; } .welcomelist > * { display: grid; gap: 3px; padding: 14px 16px; text-align: left; justify-items: start; white-space: normal; border-radius: var(--card); background: var(--sheet); border: 1px solid var(--line); }
 .top h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; max-width: 60vw; }
 @media (min-width: 761px) and (max-width: 1020px) { .top h1 { font-size: 1rem; } .top nav button { padding: 0 7px; font-size: .875rem; } .topend { gap: 2px; } }
+
+/* Easier with a keyboard, a screen reader or the device's own high-contrast colours. */
+.skip { position: fixed; left: 12px; top: -80px; z-index: 50; background: var(--act); color: var(--act-ink); } .skip:focus { top: 12px; }
+main:focus, main h1:focus, main h2:focus { outline: none; }
+@media (forced-colors: active) { .cell, .mini button, .scalebar i, .mock, .mock *, .blob, .swatch input, .sheetboard { forced-color-adjust: none; } [aria-pressed=true], [aria-current=page] { outline: 2px solid Highlight; outline-offset: -2px; } }
+.devices li { min-height: 52px; } .inner .code { font-size: 1.25rem; overflow-wrap: anywhere; margin: 0; }
+.inner input:not([type=checkbox]) { background: var(--ground); border: 1px solid var(--line); }
