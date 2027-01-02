@@ -33,7 +33,7 @@ export function schedule({ today, now, saved, what, days = 30 }) {
     if (k.training.on && k.training.week.includes(weekday(d)) && !what.trained(d)) add(`training:${d}`, at(d, k.training.at), 'Time to train', 'Short and easy still counts.', 'training');
     if (k.meds.on) for (const time of [...new Set((what.meds?.(d) || []).map(m => m.time))]) add(`meds:${d}:${time}`, at(d, time), 'A small reminder', 'Something to tick off in Daybook.', 'calendar'); // never says what, on a locked screen
     for (const [id, less] of [['cycle', Number(k.cycle.days)], ['fertile', 0]]) if (k[id].on && what.cycle?.[id === 'cycle' ? 'period' : 'fertile'].includes(addDays(d, less))) add(`${id}:${d}`, at(d, k[id].at), what.cycle.say || 'A heads-up for the days ahead', 'Open to see.', 'cycle');
-    if (k.copy.on && d.endsWith('-01')) add(`copy:${d}`, at(d, k.copy.at), 'Save a copy of Daybook?', 'It’s in Settings, under Data and account.', 'settings');
+    if (k.copy.on && d.endsWith('-01')) add(`copy:${d}`, at(d, k.copy.at), 'Save a copy of Daybook?', 'It’s in Settings, under Account.', 'settings');
   }
   return out.sort((a, b) => a.at.localeCompare(b.at)).slice(0, 200);
 }

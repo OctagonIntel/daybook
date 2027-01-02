@@ -1,4 +1,4 @@
-// Settings > Data: restoring a saved copy, and the list of deleted things.
+// Settings > Account: restoring a saved copy, and the list of deleted things.
 import { h, ui, getAny, put, everything, fmt, toast, settle, requestRender } from './core.js';
 import { readCopy, compare, bin, wipe, isLocked, openCopy } from './safekeeping.js';
 import { thing } from './sharing.js';

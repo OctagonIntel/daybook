@@ -60,8 +60,8 @@ alter table sharing.entries enable row level security;
 -- Who is asking. Everything below starts with this.
 create or replace function sharing.me() returns uuid language plpgsql stable set search_path = '' as $$
 begin
-  if auth.uid() is null then raise exception 'Not signed in'; end if;
-  return auth.uid();
+  if sealed.me() is null then raise exception 'Not signed in'; end if;
+  return sealed.me();
 end $$;
 -- The one rule for shared things: yours, or you were added to it.
 create or replace function sharing.sees(who uuid, what uuid) returns boolean language sql stable set search_path = '' as $$

@@ -1,6 +1,7 @@
 // Shared services every module uses: dates, storage + sync, DOM helper, module registry.
 
 import * as cloud from './cloud.js';
+import { shelf } from './shelf.js';
 
 // ---------- dates ('YYYY-MM-DD' strings throughout) ----------
 import { today, addDays, weekday, fmt, daysBetween, range, monthStart, addMonths, monthEnd } from './dates.js';
@@ -15,9 +16,24 @@ try { local = { ...blank(), ...JSON.parse(localStorage.getItem(KEY)) }; } catch 
 let version = 0;
 let index = null;
 
+// Pictures are too big for the small storage everything else is in, so what's in them goes on a bigger shelf (shelf.js) and only a
+// marker stays behind. Until the shelf says it has one, it is kept here as well, so a change can't get lost in between.
+const heavy = id => id.startsWith('pic:');
+const light = (o, id, data) => (heavy(id) && data && shelf.has(id, data) ? { ...o, data: undefined } : o);
 function persist() {
-  try { localStorage.setItem(KEY, JSON.stringify(local)); } catch { /* storage full or blocked: still syncs while open */ }
+  const records = { ...local.records };
+  for (const id in records) if (heavy(id)) { const r = records[id]; if ('data' in r) { shelf.put(id, r.data, persist); records[id] = light(r, id, r.data); } }
+  const outbox = local.outbox.map(op => (op.patch.data && op.patch.data === local.records[op.id]?.data ? { ...op, patch: light(op.patch, op.id, op.patch.data) } : op));
+  try { localStorage.setItem(KEY, JSON.stringify({ ...local, records, outbox })); } catch { /* storage full or blocked: still syncs while open */ }
 }
+// Puts the pictures back where they belong when the app opens. If some are gone, everything is fetched again.
+const filled = shelf.all().then(kept => {
+  let gone = false;
+  for (const [id, r] of Object.entries(local.records)) if (heavy(id) && !('data' in r)) { if (kept.has(id)) r.data = kept.get(id); else gone = true; }
+  for (const op of local.outbox) if (heavy(op.id) && op.patch.type && !('data' in op.patch) && kept.has(op.id)) op.patch.data = kept.get(op.id);
+  if (gone) local.rev = 0;
+  if (kept.size) { version++; index = null; requestRender(); }
+});
 function patchLocal({ id, patch }) { local.records[id] = { ...(local.records[id] || { id }), ...patch }; }
 function changed() { version++; index = null; persist(); requestRender(); }
 
@@ -69,14 +85,18 @@ export async function sync() {
   if (!cloud.user()) return setLink('locked');
   if (busy) { again = true; return; }
   busy = true;
+  await filled;
+  if (!cloud.user()) { busy = false; return setLink('locked'); }
   const owner = cloud.user().id;
   // A different person signed in on this device: never mix their data.
-  if (local.owner !== owner) { if (local.owner) local = blank(); local.owner = owner; changed(); }
+  if (local.owner !== owner) { if (local.owner) { local = blank(); shelf.clear(); } local.owner = owner; changed(); }
   try {
     do {
       again = false;
       while (local.outbox.length) {
-        const ops = local.outbox.slice(0, 500);
+        // A few pictures at a time, so one request never gets too big.
+        let size = 0, n = 0; while (n < local.outbox.length && n < 500 && (!n || size < 1e6)) size += (local.outbox[n++].patch.data?.length || 0) + 200;
+        const ops = local.outbox.slice(0, n);
         await cloud.push(ops);
         if (local.owner !== owner) return;
         local.outbox.splice(0, ops.length);
@@ -103,10 +123,11 @@ export async function sync() {
 export async function refresh() { await sync(); while (busy) await new Promise(r => setTimeout(r, 100)); }
 // The server ended this sign-in, perhaps because the device was lost: keep nothing readable here except changes that were
 // never sent. Signing in again brings everything back.
-function forgetHere() { local = { ...blank(), owner: local.owner, outbox: local.outbox }; changed(); document.dispatchEvent(new CustomEvent('signed-out')); }
+function forgetHere() { shelf.clear(); local = { ...blank(), owner: local.owner, outbox: local.outbox }; changed(); document.dispatchEvent(new CustomEvent('signed-out')); }
 export async function signOut() {
   await cloud.signOut();
   try { for (const k of Object.keys(localStorage)) if (k.startsWith('daybook')) localStorage.removeItem(k); } catch { /* blocked */ }
+  shelf.clear();
   local = blank();
   changed();
   setLink('locked');
@@ -153,7 +174,7 @@ export function requestRender() {
   if (queued || !root) return;
   queued = true;
   // Someone writing in a note isn't interrupted: the redraw happens when they stop (see note-pad.js).
-  setTimeout(() => { if (pressing) return; queued = false; if (!document.activeElement?._hold?.()) render(); }, 0);
+  setTimeout(() => { if (pressing) return; queued = false; let at = document.activeElement; while (at && !at._hold) at = at.parentElement; if (!at?._hold()) render(); }, 0);
 }
 const keyOf = el => el.dataset.k || el.tagName + (el.getAttribute('aria-label') || el.textContent);
 // Screens are rebuilt on every change, so movement is added afterwards: whatever changed slides or pops from how it was.

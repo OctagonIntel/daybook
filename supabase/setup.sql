@@ -38,6 +38,11 @@ $$;
 create or replace function sealed.open(box bytea) returns jsonb language sql stable security definer set search_path = '' as $$
   select extensions.pgp_sym_decrypt(box, sealed.key())::jsonb;
 $$;
+-- Who is asking. With two-step sign-in turned on, a password alone is nobody: the second step has to be done too. Everything below,
+-- and everything in reminders.sql and sharing.sql, asks this instead of trusting the sign-in by itself.
+create or replace function sealed.me() returns uuid language sql stable security definer set search_path = '' as $$
+  select auth.uid() where coalesce(auth.jwt() ->> 'aal', 'aal1') = 'aal2' or not exists (select 1 from auth.mfa_factors f where f.user_id = auth.uid() and f.status = 'verified');
+$$;
 create or replace function sealed.mark(who uuid, id text) returns bytea language sql stable security definer set search_path = '' as $$
   select extensions.hmac(who::text || '/' || id, sealed.key(), 'sha256');
 $$;
@@ -56,7 +61,7 @@ end $$;
 
 -- What the app reads: your own rows and nobody else's. Opened by an administrator it is simply empty.
 create or replace view public.records with (security_barrier = true) as
-  select r.user_id, o.v ->> 'id' as id, o.v -> 'data' as data, r.rev from sealed.records r cross join lateral (select sealed.open(r.box) as v) o where r.user_id = (select auth.uid());
+  select r.user_id, o.v ->> 'id' as id, o.v -> 'data' as data, r.rev from sealed.records r cross join lateral (select sealed.open(r.box) as v) o where r.user_id = (select sealed.me());
 revoke all on public.records from public, anon, authenticated;
 revoke all on sequence public.records_rev from public, anon, authenticated;
 grant select on public.records to authenticated;
@@ -65,7 +70,7 @@ grant select on public.records to authenticated;
 -- devices editing different fields of the same thing both keep their change.
 create or replace function public.apply_ops(ops jsonb) returns void
 language plpgsql security definer set search_path = '' as $$
-declare me uuid := auth.uid(); op jsonb; m bytea; had jsonb; new jsonb;
+declare me uuid := sealed.me(); op jsonb; m bytea; had jsonb; new jsonb;
 begin
   if me is null then raise exception 'Not signed in'; end if;
   if jsonb_typeof(ops) is distinct from 'array' or jsonb_array_length(ops) > 500 then raise exception 'Invalid changes'; end if;
@@ -92,5 +97,5 @@ begin
   return query select o.v ->> 'id', o.v -> 'data' from sealed.records r cross join lateral (select sealed.open(r.box) as v) o where r.user_id = person;
 end $$;
 revoke all on all functions in schema sealed from public, anon, authenticated;
--- The view above needs this one. It can't be called by name from outside, and is no use without the scrambled rows.
-grant execute on function sealed.open(bytea) to authenticated;
+-- The view above needs these two. They can't be called by name from outside, and are no use without the scrambled rows.
+grant execute on function sealed.open(bytea), sealed.me() to authenticated;

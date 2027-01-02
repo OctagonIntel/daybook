@@ -21,7 +21,19 @@ async function call(path, { token, body, method } = {}) {
 function keep(s) {
   localStorage.setItem(KEY, JSON.stringify({ access: s.access_token, refresh: s.refresh_token, expires: Date.now() + s.expires_in * 1000, user: { id: s.user.id, email: s.user.email } }));
 }
-export async function signIn(email, password) { keep(await call('/auth/v1/token?grant_type=password', { body: { email, password } })); }
+// With two-step sign-in on, the password only gets you a pass that opens nothing yet. It is handed back so the code can be asked for.
+const second = u => u?.factors?.find(f => f.status === 'verified' && (f.factor_type || 'totp') === 'totp')?.id || '';
+const asPass = s => ({ access: s.access_token, refresh: s.refresh_token, expires: s.expires_in, user: { id: s.user.id, email: s.user.email }, factor: second(s.user) });
+const unpass = p => ({ access_token: p.access, refresh_token: p.refresh, expires_in: p.expires, user: p.user });
+const knock = async (email, password) => asPass(await call('/auth/v1/token?grant_type=password', { body: { email, password } }));
+export async function signIn(email, password) { const pass = await knock(email, password); if (pass.factor) return pass; keep(unpass(pass)); return null; }
+async function stepTwo(pass, factor, code) {
+  const ask = await call(`/auth/v1/factors/${factor}/challenge`, { token: pass.access, body: {} });
+  return { ...asPass(await call(`/auth/v1/factors/${factor}/verify`, { token: pass.access, body: { challenge_id: ask.id, code } })), factor: '' };
+}
+export const withCode = (pass, code) => stepTwo(pass, pass.factor, code);
+export const finish = pass => keep(unpass(pass));
+export const handBack = pass => call('/auth/v1/logout?scope=local', { token: pass.access, body: {} }).catch(() => {});
 export async function signOut() {
   const s = read();
   localStorage.removeItem(KEY);
@@ -30,16 +42,34 @@ export async function signOut() {
 
 // Forgot password. The server answers the same whether or not the email has an account.
 export const askReset = email => call('/auth/v1/recover?redirect_to=' + encodeURIComponent(location.origin + location.pathname), { body: { email } });
-const asPass = s => ({ access: s.access_token, refresh: s.refresh_token, expires: s.expires_in, user: { id: s.user.id, email: s.user.email } });
 export const openReset = async (email, code) => asPass(await call('/auth/v1/verify', { body: { type: 'recovery', email, token: code } }));
-export const readReset = async pass => { const u = await call('/auth/v1/user', { token: pass.access }); return { ...pass, user: { id: u.id, email: u.email } }; };
+export const readReset = async pass => { const u = await call('/auth/v1/user', { token: pass.access }); return { ...pass, user: { id: u.id, email: u.email }, factor: second(u) }; };
 // Changing it ends every other session. Whoever was signed in here to the same account stays in; otherwise the one-off pass is handed back.
 export async function setPassword(pass, password) {
   await call('/auth/v1/user', { method: 'PUT', token: pass.access, body: { password } });
   if (user()?.id === pass.user.id && pass.refresh) { keep({ access_token: pass.access, refresh_token: pass.refresh, expires_in: 0, user: pass.user }); return true; }
-  await call('/auth/v1/logout?scope=local', { token: pass.access, body: {} }).catch(() => {});
+  await handBack(pass);
   return false;
 }
+// Changing it from Settings. The old password is checked by signing in with it once more, which also counts as having just signed in.
+export async function changePassword(old, password, code) {
+  let pass = await knock(user().email, old);
+  try {
+    if (pass.factor) { if (!code) throw Object.assign(new Error('Code needed'), { code: 'code_needed', status: 400 }); pass = await withCode(pass, code); }
+    await call('/auth/v1/user', { method: 'PUT', token: pass.access, body: { password, current_password: old } });
+  } catch (e) { handBack(pass); throw e; }
+  keep(unpass(pass));
+}
+// Two-step sign-in, with an authenticator app. Starting makes a secret for the app; nothing changes until a first code is right.
+export const twoStep = async () => second(await call('/auth/v1/user', { token: await token() }));
+export async function startTwoStep() {
+  const t = await token(), u = await call('/auth/v1/user', { token: t });
+  for (const f of u.factors || []) if (f.status !== 'verified') await call('/auth/v1/factors/' + f.id, { method: 'DELETE', token: t });
+  const f = await call('/auth/v1/factors', { token: t, body: { factor_type: 'totp', friendly_name: 'Authenticator app', issuer: 'Daybook' } });
+  return { id: f.id, picture: f.totp.qr_code, secret: f.totp.secret };
+}
+export async function endTwoStep(code) { const id = await twoStep(); if (!id) return; await finishTwoStep(id, code); await call('/auth/v1/factors/' + id, { method: 'DELETE', token: await token() }); await token(read().access); }
+export async function finishTwoStep(id, code) { finish(await stepTwo({ access: await token() }, id, code)); }
 
 // Ends every other sign-in to this account. They find out within the hour, when their short pass runs out.
 export const signOutOthers = async () => call('/auth/v1/logout?scope=others', { token: await token(), body: {} });
@@ -63,7 +93,8 @@ async function token(rejected) {
 async function rest(path, body) {
   const t = await token();
   try { return await call('/rest/v1/' + path, { token: t, body }); } catch (e) {
-    if (e.status !== 401) throw e;
+    // "Not signed in" with a pass that looks fine: two-step sign-in was turned on from another device. Renewing it finds that out.
+    if (e.status !== 401 && e.message !== 'Not signed in') throw e;
     return call('/rest/v1/' + path, { token: await token(t), body });
   }
 }
@@ -73,9 +104,9 @@ export const push = ops => rest('rpc/apply_ops', { ops });
 export async function pull(since) {
   const out = [];
   for (;;) {
-    const rows = await rest(`records?select=id,data,rev&rev=gt.${since}&order=rev.asc&limit=500`);
+    const rows = await rest(`records?select=id,data,rev&rev=gt.${since}&order=rev.asc&limit=200`);
     out.push(...rows);
-    if (rows.length < 500) return out;
+    if (rows.length < 200) return out;
     since = rows.at(-1).rev;
   }
 }
