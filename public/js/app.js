@@ -1,5 +1,5 @@
 // The shell: calendar, year heat map, day panel, settings. Modules fill in the rest.
-import { h, svg, ui, mount, requestRender, enabled, moduleName, settings, today, addDays, addMonths, monthStart, monthEnd, weekStart, range, fmt, link, sync, waiting, signOut, set, get, act, can, toast, settle } from './core.js';
+import { h, svg, ui, mount, requestRender, enabled, moduleName, settings, today, addDays, addMonths, monthStart, monthEnd, weekStart, range, fmt, link, sync, waiting, signOut, set, get, act, can, toast, settle, daysBetween } from './core.js';
 import { signIn, withCode, finish, handBack } from './cloud.js';
 import { say, startReset, resetting, resetPage, takeLink, lostApp, spareForm } from './reset.js';
 import { applyLooks } from './looks.js';
@@ -7,7 +7,8 @@ import { settingsPage, preview } from './settings-page.js';
 import { welcoming, welcomePage } from './welcome.js';
 import { ratingOf, levelName, stickerOn, quickRate } from './modules/rating.js';
 import { bao, sticker } from './modules/bao.js';
-import { plansOn, isDone, planBy } from './modules/plans.js';
+import { eventsOn, isDone, planBy, openPlan, countdowns } from './modules/plans.js';
+import { long } from './plan-dates.js';
 import { dueOn, finishOn } from './modules/journeys.js';
 import { updatePal } from './pal.js';
 import { turnOff } from './reminders.js';
@@ -43,19 +44,31 @@ function arrows(e) {
   setTimeout(() => document.querySelector('.cell[aria-pressed=true]')?.focus(), 20);
 }
 const monthView = () => [h('div', { class: 'names', 'aria-hidden': 'true' }, weekdays('short')), h('div', { class: 'sheets' }, monthGrid(ui.month))];
+// Events that take up several days, as ribbons across the week. Each keeps its own row for as long as it lasts that week, three at most.
+function ribbons(days) {
+  const out = [], lanes = [], more = {};
+  for (let w = 0; w * 7 < days.length; w++) {
+    const week = days.slice(w * 7, w * 7 + 7), found = new Map(), taken = [];
+    week.forEach((d, i) => { for (const p of eventsOn(d)) if (long(p)) { const k = p.id + p.from, r = found.get(k) || { p, from: i, to: i, w, first: p.from === d }; r.to = i; found.set(k, r); } });
+    lanes[w] = 0;
+    for (const r of [...found.values()].sort((a, b) => a.from - b.from || b.to - a.to)) { let row = 0; while (taken[row] >= r.from) row++; taken[row] = r.to; if (row < 3) { out.push({ ...r, row }); lanes[w] = Math.max(lanes[w], row + 1); } else for (let i = r.from; i <= r.to; i++) more[week[i]] = (more[week[i]] || 0) + 1; }
+  }
+  return { list: out, lanes, more };
+}
 function monthGrid(month) {
-  return h('div', { class: 'month', onkeydown: arrows }, grid(month).map(d => {
+  const days = grid(month), long3 = has('plans') ? ribbons(days) : { list: [], lanes: [], more: {} };
+  return h('div', { class: 'month' + (long3.list.length ? ' ribboned' : ''), onkeydown: arrows }, days.map((d, i) => {
       const marks = enabled().flatMap(m => m.marks?.(d) || []), strip = enabled().map(m => m.strip?.(d)).find(Boolean);
       return h('button', {
         class: `cell heat${heat(d)}` + (d.slice(0, 7) !== month.slice(0, 7) ? ' out' : '') + (d === today() ? ' now' : '') + (strip ? ` strip ${strip.kind}` : ''),
-        k: 'c' + d, tabindex: d === ui.date || (ui.date.slice(0, 7) !== month.slice(0, 7) && d === month) ? 0 : -1,
-        'aria-pressed': String(d === ui.date), 'aria-label': describe(d) + (marks.length ? `, ${marks.length} ${marks.length === 1 ? 'entry' : 'entries'}` : '') + (strip ? `, ${strip.say}` : ''), onclick: () => pick(d),
+        vars: { r: Math.floor(i / 7) + 1, c: (i % 7) + 1, lanes: long3.lanes[Math.floor(i / 7)] || 0 }, k: 'c' + d, tabindex: d === ui.date || (ui.date.slice(0, 7) !== month.slice(0, 7) && d === month) ? 0 : -1,
+        'aria-pressed': String(d === ui.date), 'aria-label': describe(d) + (marks.length ? `, ${marks.length} ${marks.length === 1 ? 'entry' : 'entries'}` : '') + long3.list.filter(r => i >= r.w * 7 + r.from && i <= r.w * 7 + r.to).map(r => `, ${r.p.title}`).join('') + (strip ? `, ${strip.say}` : ''), onclick: () => pick(d),
       },
-        h('span', { class: 'num' }, String(Number(d.slice(8)))),
-        settings().titles && h('span', { class: 'titles' }, marks.slice(0, 3).map(m => h('span', { class: m.kind + (m.done ? ' did' : '') }, m.text)), marks.length > 3 && h('span', { class: 'extra' }, `+${marks.length - 3} more`)),
+        h('span', { class: 'num' }, String(Number(d.slice(8))), long3.more[d] && h('small', {}, `+${long3.more[d]}`)),
+        settings().titles && h('span', { class: 'titles' }, marks.slice(0, 3).map(m => h('span', { class: m.kind + (m.done ? ' did' : '') + (m.tint ? ` tint-${m.tint}` : '') }, m.text)), marks.length > 3 && h('span', { class: 'extra' }, `+${marks.length - 3} more`)),
         !settings().nostickers && stickerOn(d) && sticker(stickerOn(d)),
         !settings().nodots && h('span', { class: 'dots' + (settings().titles ? ' alsotitles' : '') }, [...new Set(marks.map(m => (m.big ? 'finish' : m.kind)).filter(k => ['plan', 'goal', 'finish'].includes(k)))].map(k => h('i', { class: k }))));
-    }));
+    }), long3.list.map(r => h('span', { class: `ribbon tint-${r.p.tint || 'none'}${r.first ? ' starts' : ''}${isDone(r.p, r.p.from) ? ' did' : ''}`, 'aria-hidden': 'true', vars: { r: r.w + 1, c: r.from + 1, n: r.to - r.from + 1, row: r.row }, onclick: () => { pick(days[r.w * 7 + r.from]); openPlan(planBy(r.p.id) || r.p, r.p.from); } }, r.p.title)));
 }
 function yearView() {
   const year = ui.month.slice(0, 4);
@@ -74,9 +87,9 @@ function yearView() {
 function comingUp() {
   const n = Number(settings().ahead) || 14, rows = range(today(), addDays(today(), n - 1)).flatMap(d => [
     ...(has('goals') ? finishOn(d).filter(g => !g.done).map(g => ({ d, text: g.title, note: 'Finish date' })) : []), ...(has('goals') ? dueOn(d).filter(s => !s.done).map(s => ({ d, text: s.title, note: 'Goal step' })) : []),
-    ...(has('plans') ? plansOn(d).filter(p => !isDone(p, d) && (!p.repeat || d <= addDays(today(), 1))).map(p => ({ d, text: p.title, note: p.time || '' })) : [])]);
+    ...(has('plans') ? eventsOn(d).filter(p => !isDone(p, d) && (long(p) ? d === p.from || d === today() : !['daily', 'weekdays'].includes(p.repeat) || d <= addDays(today(), 1))).map(p => ({ d, text: p.title, note: long(p) ? (d === p.from ? `${p.days} days` : `Day ${daysBetween(p.from, d) + 1} of ${p.days}`) : p.time || '', run: () => openPlan(planBy(p.id) || p, p.from || d) })) : [])]);
   const shown = rows.slice(0, ui.open.coming ? 60 : 6), name = d => (d === today() ? 'Today' : d === addDays(today(), 1) ? 'Tomorrow' : fmt(d, { weekday: 'short', day: 'numeric', month: 'short' }));
-  return h('section', { class: 'coming' }, h('h3', {}, 'Coming up'), shown.length ? h('ul', {}, shown.map(r => h('li', {}, h('button', { onclick: () => pick(r.d) }, h('span', { class: 'when' }, name(r.d)), h('span', { class: 'what' }, r.text), h('span', { class: 'meta' }, r.note))))) : h('p', { class: 'meta' }, `Nothing planned for the next ${n} days. Put the kettle on.`),
+  return h('section', { class: 'coming' }, h('h3', {}, 'Coming up'), shown.length ? h('ul', {}, shown.map(r => h('li', {}, h('button', { onclick: () => { pick(r.d); r.run?.(); } }, h('span', { class: 'when' }, name(r.d)), h('span', { class: 'what' }, r.text), h('span', { class: 'meta' }, r.note))))) : h('p', { class: 'meta' }, `Nothing planned for the next ${n} days. Put the kettle on.`),
     rows.length > 6 && h('button', { class: 'quiet', onclick: () => { ui.open.coming = !ui.open.coming; requestRender(); } }, ui.open.coming ? 'Show fewer' : `${rows.length - 6} more`));
 }
 // The rating and plans stay open; everything else folds down to one line until you want it.
@@ -85,6 +98,23 @@ function section(m) {
   if (m.open) return h('section', {}, h('h3', {}, title), body);
   return h('details', { class: 'fold', open: ui.open[key] ?? !!m.urgent?.(ui.date), ontoggle: e => { if ((ui.open[key] ?? !!m.urgent?.(ui.date)) !== e.target.open) ui.open[key] = e.target.open; } }, h('summary', {}, h('span', {}, title), h('span', { class: 'meta' }, m.brief?.(ui.date) || '')), h('div', { class: 'foldbody' }, body));
 }
+// Days until the things you asked to count down to.
+function counting() {
+  const list = has('plans') ? countdowns().slice(0, 4) : [];
+  return list.length > 0 && h('section', { class: 'countdowns', 'aria-label': 'Counting down' }, list.map(({ p, date }) => { const n = daysBetween(today(), date); return h('button', { onclick: () => { pick(date); openPlan(p, date); } }, n ? h('strong', {}, String(n)) : can('bao.on') ? bao('party') : h('strong', {}, '🎉'), h('span', {}, n ? `${n === 1 ? 'day' : 'days'} until` : 'It’s today:', ' ', h('b', {}, p.title))); }));
+}
+// Holding a day, or dragging over several with a mouse, starts a new event for just those days.
+let held = null;
+const cellAt = (x, y) => document.elementsFromPoint(x, y).find(e => e.matches('.sheets .cell'))?.dataset.k.slice(1), ends = () => [held.from, held.to].sort();
+const paint = () => { const [a, b] = held?.on ? ends() : ['', '']; for (const c of document.querySelectorAll('.sheets .cell')) { const d = c.dataset.k.slice(1); c.classList.toggle('held', !!a && d >= a && d <= b); } };
+const reach = d => { if (d && d !== held.to) { held.to = d; held.on = true; paint(); } };
+function letGo() { const h0 = held; if (!held) return; clearTimeout(held.timer); const [a, b] = ends(); held = null; paint(); if (h0.on) { ui.date = a; openPlan(null, a, { days: daysBetween(a, b) + 1 }); requestRender(); } }
+addEventListener('pointerup', e => { if (e.pointerType === 'mouse') letGo(); });
+const holding = {
+  onpointerdown: e => { const d = e.pointerType === 'mouse' && e.button === 0 && has('plans') && ui.mode === 'month' && cellAt(e.clientX, e.clientY); held = d ? { from: d, to: d } : held; },
+  onpointermove: e => { if (held && e.pointerType === 'mouse') { if (!e.buttons) { held = null; return paint(); } reach(cellAt(e.clientX, e.clientY)); } },
+  oncontextmenu: e => { if (held?.on) e.preventDefault(); },
+};
 // Sliding a finger sideways over the calendar turns the page. The month moves with the finger, with its neighbour beside it.
 const still = matchMedia('(prefers-reduced-motion: reduce)'), GAP = 12;
 let hand = null;
@@ -95,10 +125,15 @@ function beside(n) {
 }
 const swipe = move => ({
   ontouchstart: e => {
+    clearTimeout(held?.timer); held = null;
+    const t0 = e.touches[0], d0 = e.touches.length === 1 && has('plans') && ui.mode === 'month' && cellAt(t0.clientX, t0.clientY);
+    if (d0) held = { from: d0, to: d0, x: t0.clientX, y: t0.clientY, timer: setTimeout(() => { if (!held || hand?.on) return; hand = null; held.on = true; paint(); navigator.vibrate?.(15); }, 420) };
     const area = e.touches.length === 1 && !hand?.busy && e.target.closest('.month, .year');
     hand = area ? { x: e.touches[0].clientX, y: e.touches[0].clientY, at: e.timeStamp, box: area.closest('.sheets'), width: area.offsetWidth, dx: 0 } : hand?.busy ? hand : null;
   },
   ontouchmove: e => {
+    if (held?.on) { e.preventDefault(); e.stopPropagation(); return reach(cellAt(e.touches[0].clientX, e.touches[0].clientY)); }
+    if (held && Math.hypot(e.touches[0].clientX - held.x, e.touches[0].clientY - held.y) > 8) { clearTimeout(held.timer); held = null; }
     if (!hand || hand.busy) return;
     const x = e.touches[0].clientX - hand.x, y = e.touches[0].clientY - hand.y;
     if (!hand.on) { if (Math.abs(x) < 8 && Math.abs(y) < 8) return; if (Math.abs(x) < Math.abs(y) * 1.2) { hand = null; return; } hand.on = true; hand.box?.classList.add('sliding'); }
@@ -108,6 +143,8 @@ const swipe = move => ({
     hand.box.style.transform = `translateX(${x}px)`;
   },
   ontouchend: e => {
+    if (held?.on) { e.preventDefault(); return letGo(); }
+    clearTimeout(held?.timer); held = null;
     if (!hand?.on || hand.busy) { if (!hand?.busy) hand = null; return; }
     const { dx, box, width, next, n } = hand, quick = Math.abs(dx) / (e.timeStamp - hand.at) > 0.35, go = Math.abs(dx) > (quick ? 24 : width * 0.3);
     if (!next) { hand = null; if (go) move(dx < 0 ? 1 : -1); return; }
@@ -118,13 +155,13 @@ const swipe = move => ({
     const done = () => { if (!hand) return; hand = null; if (go) return move(n); next.remove(); box.classList.remove('sliding'); box.style.transform = ''; };
     box.animate([{ transform: `translateX(${dx}px)` }, { transform: `translateX(${go ? -n * (width + GAP) : 0}px)` }], go ? time : { ...time, fill: 'none' }).finished.then(done, done);
   },
-  ontouchcancel: () => { if (!hand || hand.busy) return; hand.next?.remove(); hand.box?.classList.remove('sliding'); if (hand.box) hand.box.style.transform = ''; hand = null; },
+  ontouchcancel: () => { clearTimeout(held?.timer); held = null; paint(); if (!hand || hand.busy) return; hand.next?.remove(); hand.box?.classList.remove('sliding'); if (hand.box) hand.box.style.transform = ''; hand = null; },
 });
 function calendarPage() {
   const year = ui.mode === 'year';
   const move = n => { ui.month = addMonths(ui.month, year ? n * 12 : n); requestRender(); };
   return h('div', { class: 'calendar' },
-    h('div', { class: 'board', ...swipe(move) },
+    h('div', { class: 'board', ...swipe(move), ...holding },
       can('chat.view') && act('chat.quick'),
       h('div', { class: 'bar' },
         h('div', { class: 'stepmonth' },
@@ -136,9 +173,9 @@ function calendarPage() {
       h('div', { class: 'legend' }, has('rating') && h('span', { 'aria-hidden': 'true' }, levelName(1), h('span', { class: 'scalebar' }, [1, 2, 3, 4, 5].map(n => h('i', { class: `heat${n}` }))), levelName(5)),
         (ui.date !== today() || ui.month !== monthStart(today())) && h('button', { class: 'gotoday', onclick: () => pick(today()) }, 'Today'))),
     h('aside', { class: 'day', 'aria-label': 'Selected day' },
-      h('header', {}, h('p', { class: 'meta' }, ui.date === today() ? 'Today' : fmt(ui.date, { year: 'numeric' })), h('h2', {}, fmt(ui.date, { weekday: 'long', day: 'numeric', month: 'long' }))),
-      enabled().filter(m => m.day).sort((a, b) => !!b.open - !!a.open).map(section)),
-    !year && h('div', { class: 'beneath' }, can('memory.card') && act('memory.card'), comingUp()));
+      h('header', { class: 'dayhead' }, h('div', {}, h('p', { class: 'meta' }, ui.date === today() ? 'Today' : fmt(ui.date, { year: 'numeric' })), h('h2', {}, fmt(ui.date, { weekday: 'long', day: 'numeric', month: 'long' }))), has('plans') && h('button', { class: 'primary', k: 'newevent', onclick: () => openPlan(null, ui.date) }, '+ Event')),
+      enabled().filter(m => m.day).sort((a, b) => !!b.open - !!a.open || (ui.date > today() ? (b.id === 'plans') - (a.id === 'plans') : 0)).map(section)),
+    !year && h('div', { class: 'beneath' }, counting(), can('memory.card') && act('memory.card'), comingUp()));
 }
 
 async function leave() { ui.leaving = ui.sparing = false; ui.setpage = ''; ui.view = 'calendar'; ui.chat = null; ui.sharecode = ui.sharedopen = ui.sharesaid = ui.noteopen = ''; await turnOff(); await signOut(); }

@@ -3,6 +3,7 @@
 import { h, act, requestRender, all, getAny, settings, today, fmt, link, waiting, watch, can, ui } from './core.js';
 import { bao, baoName } from './modules/bao.js';
 import { plansOn, isDone } from './modules/plans.js';
+import { canTick } from './plan-dates.js';
 import { journeys, status, away } from './modules/journeys.js';
 
 const home = document.getElementById('pal'), calm = matchMedia('(prefers-reduced-motion: reduce)'), phone = matchMedia('(max-width: 860px)');
@@ -17,7 +18,7 @@ const SILLY = ['I am 80% filling and 20% opinions.', 'If I sit very still, I’m
 const RATED = [null, ['Rough one. I’m here, and I’m warm.', 'That sounds heavy. Tomorrow gets a fresh square.'], ['Noted. Some days are just filling.', 'A low one. Go easy tonight.'], ['Okay is a perfectly good day.', 'A solid, medium-sized day.'], ['A good one! I felt it in my dough.', 'Good day logged. I did a small spin.'], ['A great day! Putting that one in the steamer to keep warm.', 'Great! I’m telling the other dumplings.']];
 const LINES = { plan: ['One less thing.', 'Ticked. Very satisfying.', 'Look at you go.'], eat: ['Nom.', 'I’ll pretend I don’t know those ingredients.', 'Please tell me that wasn’t a relative.'], study: ['Brain: steamed.', 'Another one for the shelf!'], workout: ['I did one squat in solidarity.', 'Strong. Like a good wrapper.', 'I’m sweating and I only watched.'], goal: ['A new adventure! I’ll pack snacks.', 'I’m in. Where do I stand?'] };
 function useful() {
-  const out = [], left = can('plans.add') ? plansOn(today()).filter(p => !isDone(p, today())) : [];
+  const out = [], left = can('plans.add') ? plansOn(today()).filter(p => canTick(p) && !isDone(p, today())) : [];
   for (const g of can('goals.steps') ? journeys().filter(g => !g.done) : []) {
     const s = status(g);
     if (s.late.length) out.push(`“${s.late[0].title}” slipped past its date. Want to move it, or do a bit today?`);

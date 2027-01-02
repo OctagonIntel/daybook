@@ -1,7 +1,8 @@
 // Talking to Bao, and the weekly check-in. Words are matched in talk.js; this file looks things up and makes the changes.
 import { register, all, get, getAny, set, put, newId, settle, h, ui, settings, today, addDays, addMonths, monthEnd, weekStart, range, fmt, act, can, counting, requestRender } from '../core.js';
 import { bao, baoName, earned, rewardSince } from './bao.js';
-import { plansOn, isDone } from './plans.js';
+import { plansOn, eventsOn, isDone } from './plans.js';
+import { canTick } from '../plan-dates.js';
 import { journeys, stepsOf, status, away } from './journeys.js';
 import { ratingOf, levelName, LEVELS } from './rating.js';
 import { pointsOn } from './training.js';
@@ -68,7 +69,7 @@ function note(text) { const id = 'day:' + today(), old = get(id)?.note; change([
 // ---------- what Bao knows ----------
 const sum = (days, f) => days.reduce((t, d) => t + f(d), 0);
 function week(from) {
-  const days = range(from, addDays(from, 6)).filter(d => d <= today()), rated = days.map(ratingOf).filter(Boolean), plans = days.flatMap(d => plansOn(d).map(p => isDone(p, d)).filter(done => done || d < today()));
+  const days = range(from, addDays(from, 6)).filter(d => d <= today()), rated = days.map(ratingOf).filter(Boolean), plans = days.flatMap(d => plansOn(d).filter(canTick).map(p => isDone(p, d)).filter(done => done || d < today()));
   return { days, rated, mood: rated.length ? rated.reduce((a, b) => a + b, 0) / rated.length : 0, steps: (act('goals.steps') || []).filter(s => s.done >= days[0] && s.done <= days.at(-1)), plans: plans.length, kept: plans.filter(Boolean).length, study: sum(days, d => act('study.on', d) || 0), active: days.filter(d => pointsOn(d) > 0).length };
 }
 function feedback() {
@@ -180,7 +181,7 @@ const ANSWERS = {
   game: () => { setTimeout(() => game(), 0); return ['Oh, I’m ready.']; },
   cook: () => { const l = act('meals.home') || []; return [l.length ? (l[0].need.length ? `Closest is ${l[0].m.title}. You have ${l[0].have} of ${l[0].total} things, and need ${list(l[0].need.slice(0, 3))}.` : `${list(l.filter(x => !x.need.length).slice(0, 3).map(x => x.m.title))}. Everything for ${l.filter(x => !x.need.length).length > 1 ? 'those' : 'that'} is at home.`) : 'I can’t match a meal to your kitchen yet. Give a meal its ingredients, and tell Food what’s at home.', [go('Open Meals', 'meals')]]; },
   help: () => [`I can look things up and change them. Try “what’s next”, “how’s my week”, “rate today good”, “remind me to call Sam on Tuesday at 3pm”, “move the CV step to March”, “finished enrolling”, “add milk to my shopping list”, “ran 30 minutes” or “start studying”.${mem() ? ' I remember things too: “I love mangoes”, or “when I say busy, I mean what’s on tomorrow”.' : ''} If I don’t understand, I’ll say so.`, [sayChip('What’s next?'), chip('Weekly check-in', () => startCheckin())]],
-  day: ({ date = today() }) => { const plans = plansOn(date).filter(p => !isDone(p, date)), due = (act('goals.steps') || []).filter(s => s.date === date && !s.done && !s.loose), all = [...plans.map(p => (p.time ? `${p.time} ` : '') + p.title), ...due.map(s => s.title)]; return [all.length ? `${dayName(date).replace(/^./, c => c.toUpperCase())}: ${list(all.slice(0, 6))}${all.length > 6 ? ` and ${all.length - 6} more` : ''}.` : `Nothing planned ${date === today() ? 'for the rest of today' : 'for ' + dayName(date)}. Suspiciously peaceful.`, all.length ? [] : [sayChip('What’s next?')]]; },
+  day: ({ date = today() }) => { const plans = eventsOn(date).filter(p => !isDone(p, date)), due = (act('goals.steps') || []).filter(s => s.date === date && !s.done && !s.loose), all = [...plans.map(p => (p.time ? `${p.time} ` : '') + p.title), ...due.map(s => s.title)]; return [all.length ? `${dayName(date).replace(/^./, c => c.toUpperCase())}: ${list(all.slice(0, 6))}${all.length > 6 ? ` and ${all.length - 6} more` : ''}.` : `Nothing planned ${date === today() ? 'for the rest of today' : 'for ' + dayName(date)}. Suspiciously peaceful.`, all.length ? [] : [sayChip('What’s next?')]]; },
   next: () => { const plans = plansOn(today()).filter(p => !isDone(p, today())), n = nextSteps()[0]; if (plans.length) return [`First today: ${plans[0].title}${plans[0].time ? ` at ${plans[0].time}` : ''}.${n ? ` After that, ${n.s.title} for ${n.g.title}.` : ''}`, [chip('Done it', () => bot(finish({ ...plans[0], kind: 'plan', date: today() }), [UNDO()], 'party'))]]; if (!n) return ['You have no open steps. Either you’re finished or we need a new goal.', [go('Open Goals', 'goals')]]; return [`${n.s.title}, for ${n.g.title}${n.s.date ? n.s.date < today() ? `. It was due ${away(n.s.date)}, so this is a good day for it` : `. It’s due ${n.s.loose ? 'by the end of ' + fmt(n.s.date, { month: 'long' }) : away(n.s.date)}` : ''}.`, [chip('Put it on a day', () => bot('Which day?', dayChips(d => bot(plan(n.s.title, d), [UNDO()])))), can('study.start') && n.g.area === 'education' && chip('Study now', () => act('study.start', { goal: n.g.id, step: n.s.id }))]]; },
   week: () => [feedback(), [chip('Do the check-in', () => startCheckin())]],
   study: ({ goal }) => { if (!can('study.on')) return ['The study clock is switched off in Settings.']; const w = sum(range(weekStart(today()), today()), d => act('study.on', d)); return [goal ? `${length(studiedFor(goal.id))} on ${goal.title} so far.` : w ? `${length(w)} this week${aim() ? ` of the ${length(aim())} you’re after` : ''}.` : 'Nothing yet this week. Ten minutes makes a bun.', [chip('Start a session', () => act('study.start', { goal: goal?.id || '' }))]]; },
@@ -197,7 +198,7 @@ const FOLLOW = {
 };
 // Moves what's left of today to tomorrow.
 function lighten() {
-  const left = plansOn(today()).filter(p => !p.repeat && !p.shared && !isDone(p, today()));
+  const left = plansOn(today()).filter(p => !p.repeat && canTick(p) && !p.shared && !isDone(p, today()));
   return left.length ? [chip(`Move today’s ${left.length === 1 ? 'plan' : count(left.length, 'plan')} to tomorrow`, () => { change(left.map(p => ({ id: p.id, patch: { date: addDays(today(), 1) } }))); bot(`Done. ${left.length === 1 ? `“${left[0].title}”` : 'They’re'} tomorrow’s problem now. Today is clear.`, [UNDO()]); })] : [];
 }
 
@@ -264,7 +265,7 @@ function questions(only) {
     hear: t => { const d = when(clean(t), today()); return d && d.date >= today() ? move(s, d.date, d.loose) : /\b(did|done|finished|yes)\b/.test(clean(t)) ? finish(s) : null; },
   }));
   if (only) return q;
-  const open = w.days.filter(d => d < today()).flatMap(d => plansOn(d).filter(p => !p.repeat && !p.shared && !isDone(p, d)));
+  const open = w.days.filter(d => d < today()).flatMap(d => plansOn(d).filter(p => !p.repeat && canTick(p) && !p.shared && !isDone(p, d)));
   if (open.length) q.push(() => ({
     ask: `${open.length === 1 ? `“${open[0].title}” didn’t happen` : `${count(open.length, 'plan')} didn’t happen: ${list(open.slice(0, 3).map(p => p.title))}${open.length > 3 ? ' and more' : ''}`}. Carry over?`, chips: [take('Move to tomorrow', () => { change(open.map(p => ({ id: p.id, patch: { date: addDays(today(), 1) } }))); return 'Moved to tomorrow.'; }), take('Let go', () => { change(open.map(p => ({ id: p.id, patch: { deleted: true } }))); return 'Gone. Lighter already. Say “undo” if that was too bold.'; }), take('Leave them', () => 'Left where they are.')],
     hear: t => { const d = when(clean(t), today()); if ((d && d.date >= today()) || yes(t)) { const to = d?.date >= today() ? d.date : addDays(today(), 1); change(open.map(p => ({ id: p.id, patch: { date: to } }))); return `Moved to ${dayName(to)}.`; } return no(t) ? 'Left where they are.' : null; },

@@ -51,7 +51,7 @@ const make = kind => busy(async () => {
   if (r) go({ sharedopen: id });
 });
 const planned = t => { const p = readPlan(t.body); return p ? `Plan, ${fmt(p.date, { weekday: 'short', day: 'numeric', month: 'short' })}` : 'Plan'; };
-const showPlan = t => { const p = readPlan(t.body); s.saw(t); if (p) go({ view: 'calendar', mode: 'month', date: p.date, month: monthStart(p.date), edit: 'sh:' + t.id }); };
+const showPlan = t => { const p = readPlan(t.body); s.saw(t); if (p) go({ view: 'calendar', mode: 'month', date: p.date, month: monthStart(p.date) }); if (p) act('plans.open', { id: 'sh:' + t.id }); };
 function overview() {
   const list = s.things();
   return [asks(), h('section', { class: 'block first' },

@@ -1,6 +1,7 @@
 // Notes: your own notepad. Each note has its own paper and lettering, can hold pictures, drawings and tables, saves itself, can sit on a
 // day of your calendar, and can be handed over to Shared.
-import { register, all, on, get, set, put, newId, remove, h, svg, ui, fmt, toast, requestRender, enabled, can, act, today } from '../core.js';
+import { TINTS } from '../event-sheet.js';
+import { register, all, on, get, set, put, newId, remove, h, svg, ui, fmt, toast, requestRender, enabled, can, act, today, settle } from '../core.js';
 import { pad, preview, lookClass, closePad } from '../note-pad.js';
 import { nameNote, plainNote, ticks, writeNote, line, picsIn, addPics, swapPics, newTable } from '../note-doc.js';
 import { shrink, drawSheet } from '../pictures.js';
@@ -60,41 +61,80 @@ async function share(n) {
   ui.view = 'shared'; ui.sharedopen = id; requestRender(); scrollTo(0, 0);
 }
 const pinned = n => n.date && fmt(n.date, { weekday: 'short', day: 'numeric', month: 'short' });
-function box(key, title, body, pin, foot, open, pic = get) {
+function box(key, title, body, pin, foot, open, pic = get, more = {}) {
   const p = preview(body, pic), named = title || nameNote({ body });
-  return h('li', { class: p.look.box ? `box-${p.look.box}` : '' }, h('button', { class: `notecard ${lookClass(p.look)} ${p.cover ? 'covered' : ''}`, k: 'nc' + key, onclick: open }, p.cover, h('span', { class: 'inside' }, h('span', { class: 'title' }, pin && h('span', { class: 'pin', 'aria-label': 'Pinned' }, '●'), named),
+  return h('li', { class: p.look.box ? `box-${p.look.box}` : '' }, h('button', { class: `notecard ${lookClass(p.look)} ${p.cover ? 'covered' : ''}`, k: 'nc' + key, onclick: open, ...more }, p.cover, h('span', { class: 'inside' }, h('span', { class: 'title' }, pin && h('span', { class: 'pin', 'aria-label': 'Pinned' }, '●'), named),
     h('span', { class: 'peek', 'aria-hidden': 'true' }, title || !p.words ? p.body : p.body.slice(1)), h('span', { class: 'when' }, foot))));
 }
-const card = n => { const t = ticks(n.body); return box(n.id, n.title, n.body, n.pin, [n.date && `On ${pinned(n)}`, t.all && `${t.done} of ${t.all} ticked`, !n.date && n.at && fmt(n.at.slice(0, 10), { day: 'numeric', month: 'short' })].filter(Boolean).join(' · '), () => go(n.id)); };
+// ---------- folders ----------
+const folders = () => [...all('folder')].sort((a, b) => a.title.localeCompare(b.title)), here = () => (ui.notefolder && get(ui.notefolder) ? { folder: ui.notefolder } : {});
+const chosen = id => () => { ui.notefolder = id; ui.folderedit = ''; requestRender(); };
+function folderForm(f) {
+  const name = h('input', { k: 'fname' + (f?.id || ''), required: true, maxlength: 40, 'aria-label': 'Name of the folder', placeholder: 'e.g. Recipes to try', value: f?.title || '' }), shut = () => { settle(name); ui.folderedit = ''; ui.foldertint = undefined; requestRender(); }, tint = ui.foldertint ?? f?.tint ?? '';
+  return h('form', { class: 'folderform', onsubmit: e => {
+    e.preventDefault(); const title = name.value.trim(); if (!title) return; const id = f?.id || newId('folder'), put1 = ui.notesel?.length && ui.notemove ? ui.notesel : [];
+    put({ id, patch: { type: 'folder', title, tint } }, ...put1.map(n => ({ id: n, patch: { folder: id } }))); if (put1.length) { ui.notesel = null; ui.notemove = false; toast(`Moved to ${title}`); } else ui.notefolder = id; shut();
+  } }, h('div', { class: 'row add' }, name, h('button', { class: 'primary' }, f ? 'Save' : 'Make it'), h('button', { type: 'button', class: 'quiet', onclick: shut }, 'Cancel')),
+    h('div', { class: 'evtints', role: 'group', 'aria-label': 'Colour' }, TINTS.map(([t, l]) => h('button', { type: 'button', k: 'ft' + t, class: `tint-${t || 'none'}`, 'aria-label': l, title: l, 'aria-pressed': String(tint === t), onclick: () => { ui.foldertint = t; requestRender(); } }))),
+    f && h('div', { class: 'row' }, h('button', { type: 'button', class: 'danger', onclick: () => { shut(); ui.notefolder = ''; remove([f.id], `${f.title} is gone. Its notes are still here.`); } }, 'Delete the folder'), h('span', { class: 'meta' }, 'The notes in it stay.')));
+}
+const folderChip = (f, run, pressed, count) => h('button', { type: 'button', k: 'folder' + f.id, class: `tint-${f.tint || 'none'} folderchip`, 'aria-pressed': pressed === undefined ? null : String(pressed), onclick: run }, f.title, count !== undefined && h('span', { class: 'meta' }, String(count)));
+
+// ---------- choosing several ----------
+const toBin = ids => { remove(ids.flatMap(id => [id, ...picsOf(id).map(p => p.id)]), ids.length === 1 ? 'Note put in the bin' : `${ids.length} notes put in the bin`); };
+function choose(id) { const l = ui.notesel || []; ui.notesel = l.includes(id) ? l.filter(x => x !== id) : [...l, id]; requestRender(); }
+// Holding a card starts choosing, as in a photo album.
+// Letting go counts as a tap in some browsers, which would undo it again, so that one is ignored.
+let justHeld = false;
+addEventListener('pointerdown', () => { justHeld = false; }, true);
+addEventListener('click', e => { if (justHeld) { justHeld = false; e.preventDefault(); e.stopPropagation(); } }, true);
+function hold(id) {
+  let timer, x, y; const stop = () => clearTimeout(timer);
+  return { onpointerdown: e => { if (ui.notesel || e.button) return; [x, y] = [e.clientX, e.clientY]; timer = setTimeout(() => { navigator.vibrate?.(15); justHeld = true; choose(id); }, 450); }, onpointermove: e => { if (Math.hypot(e.clientX - x, e.clientY - y) > 8) stop(); }, onpointerup: stop, onpointercancel: stop, onpointerleave: stop, oncontextmenu: e => { if (e.pointerType !== 'mouse') e.preventDefault(); } };
+}
+function choosing(list) {
+  const ids = ui.notesel, n = ids.length, allOn = n === list.length && n > 0, pins = ids.every(id => get(id).pin), end = () => { ui.notesel = null; ui.notemove = false; ui.folderedit = ''; requestRender(); };
+  const to = (folder, name) => { put(...ids.map(id => ({ id, patch: { folder } }))); end(); toast(name ? `Moved to ${name}` : 'Taken out of the folder'); };
+  return h('div', { class: 'selbar', role: 'region', 'aria-label': 'Chosen notes' }, h('div', { class: 'row' }, h('strong', { role: 'status' }, n ? `${n} chosen` : 'Tap the notes you want'), h('button', { class: 'quiet', k: 'selall', onclick: () => { ui.notesel = allOn ? [] : list.map(x => x.id); requestRender(); } }, allOn ? 'None' : 'All'), h('button', { class: 'quiet', k: 'selend', onclick: end }, 'Done')),
+    h('div', { class: 'row' }, h('button', { disabled: !n, 'aria-expanded': String(!!ui.notemove), k: 'selmove', onclick: () => { ui.notemove = !ui.notemove; ui.folderedit = ''; requestRender(); } }, 'Move to…'), h('button', { disabled: !n, k: 'selpin', onclick: () => { put(...ids.map(id => ({ id, patch: { pin: !pins } }))); end(); } }, n && pins ? 'Unpin' : 'Pin'), h('button', { disabled: !n, class: 'danger', k: 'seldel', onclick: () => { end(); toBin(ids); } }, 'Delete')),
+    n > 0 && ui.notemove && (ui.folderedit === 'new' ? folderForm() : h('div', { class: 'chips' }, folders().map(f => folderChip(f, () => to(f.id, f.title))), ids.some(id => get(get(id).folder)) && h('button', { onclick: () => to('') }, 'No folder'), h('button', { k: 'foldernew', onclick: () => { ui.folderedit = 'new'; requestRender(); } }, '+ New folder'))));
+}
+const card = (n, page) => { const t = ticks(n.body); return box(n.id, n.title, n.body, n.pin, [n.date && `On ${pinned(n)}`, t.all && `${t.done} of ${t.all} ticked`, !n.date && n.at && fmt(n.at.slice(0, 10), { day: 'numeric', month: 'short' })].filter(Boolean).join(' · '), () => (page && ui.notesel ? choose(n.id) : go(n.id)), get, page ? { ...hold(n.id), 'aria-pressed': ui.notesel ? String(ui.notesel.includes(n.id)) : null } : {}); };
 
 const empty = n => !n.title?.trim() && !plainNote(n.body).replace(/[☐☑•|\s]/g, '');
 function leave(n) { flush(); const now = get(n.id); if (now && empty(now)) { const binned = new Date().toISOString(), pics = picsOf(n.id); put(...[now, ...pics].map(x => ({ id: x.id, patch: { deleted: true, ...(pics.length ? { binned } : {}) } }))); } go(''); }
+const bin = id => { flush(); ui.noteopen = ''; closePad(); toBin([id]); requestRender(); scrollTo(0, 0); };
 function one(n) {
   const saved = wait?.id === n.id ? { ...n, ...wait.patch } : n;
   const day = h('input', { type: 'date', k: 'nd' + n.id, value: n.date || '', 'aria-label': 'Show on a day', onchange: e => { flush(); set(n.id, { date: e.target.value }); toast(e.target.value ? `You’ll find it on ${fmt(e.target.value, { weekday: 'long', day: 'numeric', month: 'long' })}` : 'Taken off the calendar'); } });
-  return h('div', { class: 'page notepage' }, h('div', { class: 'notebar' }, h('button', { class: 'quiet back', onclick: () => leave(n) }, '‹ Notes'), h('span', { class: 'meta', role: 'status' }, 'Saves itself')),
+  return h('div', { class: 'page notepage' }, h('div', { class: 'notebar' }, h('button', { class: 'quiet back', onclick: () => leave(n) }, '‹ Notes'), h('span', { class: 'meta', role: 'status' }, 'Saves itself'),
+      h('button', { class: 'quiet binner', 'aria-label': 'Delete this note', title: 'Delete', onclick: () => bin(n.id) }, sign('M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10.5 11v5M13.500 11v5')), h('button', { class: 'quiet doner', onmousedown: e => e.preventDefault(), onclick: () => document.activeElement?.blur() }, 'Done')),
     pad(n.id, saved.body || '', {
       label: 'Note', hint: 'Jot something down…', max: 60000, day: n.date || today(), stay: () => ui.view === 'notes' && ui.noteopen === n.id, change: body => later(n.id, { body }), leave: flush, title: { value: saved.title || '', change: title => later(n.id, { title }) },
       pics: { get, photo: f => photo(n.id, f), draw: id => draw(n.id, id), mine: ownDrawings, copy: d => addPic(n.id, asPicture(d)) },
       plan: can('plans.add') && ((title, date) => { if (!title) return toast('Put the cursor on a line with words first'); act('plans.add', { title: title.slice(0, 120), date }); toast(`“${title.slice(0, 40)}” is planned for ${fmt(date, { weekday: 'long', day: 'numeric', month: 'long' })}`); }),
     }),
-    h('div', { class: 'notefoot' }, h('div', { class: 'ondays' }, h('label', {}, h('span', {}, 'Show on a day'), day), n.date && h('button', { class: 'quiet', onclick: () => { flush(); set(n.id, { date: '' }); } }, 'Not on a day')), h('div', { class: 'row' }, h('button', { class: 'quiet', 'aria-pressed': String(!!n.pin), onclick: () => { flush(); set(n.id, { pin: !n.pin }); } }, n.pin ? 'Unpin' : 'Pin to the top'), sharing() && h('button', { class: 'quiet', disabled: !!ui.sharing, onclick: () => share(n) }, ui.sharing ? 'Sharing…' : 'Share'),
-      h('button', { class: 'quiet', onclick: async () => { flush(); const x = get(n.id); try { await navigator.clipboard.writeText([x.title, plainNote(x.body)].filter(Boolean).join('\n\n')); toast('Copied'); } catch { toast('Copying isn’t allowed here'); } } }, 'Copy text'), h('button', { class: 'quiet', onclick: () => { flush(); const x = get(n.id); remove([n.id, ...picsOf(n.id).map(p => p.id)], 'Note put in the bin'); ui.noteopen = ''; if (x) closePad(); requestRender(); scrollTo(0, 0); } }, 'Delete'))));
+    h('div', { class: 'notefoot' }, h('div', { class: 'ondays' }, h('label', {}, h('span', {}, 'Show on a day'), day), n.date && h('button', { class: 'quiet', onclick: () => { flush(); set(n.id, { date: '' }); } }, 'Not on a day')),
+      folders().length > 0 && h('label', { class: 'ondays' }, h('span', {}, 'Folder'), h('select', { k: 'nf' + n.id, value: get(n.folder) ? n.folder : '', onchange: e => { flush(); set(n.id, { folder: e.target.value }); } }, h('option', { value: '' }, 'None'), folders().map(f => h('option', { value: f.id }, f.title)))), h('div', { class: 'row' }, h('button', { class: 'quiet', 'aria-pressed': String(!!n.pin), onclick: () => { flush(); set(n.id, { pin: !n.pin }); } }, n.pin ? 'Unpin' : 'Pin to the top'), sharing() && h('button', { class: 'quiet', disabled: !!ui.sharing, onclick: () => share(n) }, ui.sharing ? 'Sharing…' : 'Share'),
+      h('button', { class: 'quiet', onclick: async () => { flush(); const x = get(n.id); try { await navigator.clipboard.writeText([x.title, plainNote(x.body)].filter(Boolean).join('\n\n')); toast('Copied'); } catch { toast('Copying isn’t allowed here'); } } }, 'Copy text'))));
 }
 const WAYS = [['note', 'Blank page', 'M6 3h9l4 4v14H6zM15 3v4h4'], ['list', 'Checklist', 'M4 6h4v4H4zM4 15h4v4H4zM12 8h8M12 17h8'], ['draw', 'Drawing', 'M4 20l1-5L16 4l4 4L9 19zM14 6l4 4'], ['photo', 'Picture', 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.500 9h.1'], ['table', 'Table', 'M4 5h16v14H4zM4 10h16M10 5v14M15 5v14']];
 const sign = d => svg('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, svg('path', { d }));
 function view() {
   const open = ui.noteopen && get(ui.noteopen); if (open) return one(open);
-  const list = [...all('note')].sort((a, b) => !!b.pin - !!a.pin || (b.at || '').localeCompare(a.at || '')), theirs = sharing() ? s.things().filter(t => t.kind === 'note') : [];
-  return h('div', { class: 'page notespage' }, h('div', { class: 'bar' }, h('h2', {}, 'Notes')),
-    h('div', { class: 'ways', role: 'group', 'aria-label': 'Start a new note' }, WAYS.map(([k, name, d]) => h('button', { k: 'way' + k, onclick: () => start(k) }, sign(d), h('span', {}, name)))),
-    list.length ? h('ul', { class: 'notegrid' }, list.map(card)) : h('div', { class: 'emptyscene' }, bao('nap'), h('p', {}, 'A clean page and a pot of tea.'), h('p', { class: 'meta' }, 'Lists, doodles, half-ideas, that thing you’ll forget by lunch. Every note can have its own paper, lettering and pictures.')),
+  const every = [...all('note')].sort((a, b) => !!b.pin - !!a.pin || (b.at || '').localeCompare(a.at || '')), theirs = sharing() ? s.things().filter(t => t.kind === 'note') : [];
+  const inside = ui.notefolder && get(ui.notefolder), list = inside ? every.filter(n => n.folder === inside.id) : every; if (ui.notesel) ui.notesel = ui.notesel.filter(id => list.some(n => n.id === id));
+  return h('div', { class: 'page notespage' }, h('div', { class: 'bar' }, h('h2', {}, 'Notes'), list.length > 0 && !ui.notesel && h('button', { k: 'select', onclick: () => { ui.notesel = []; requestRender(); } }, 'Select')),
+    ui.notesel ? choosing(list) : h('div', { class: 'ways', role: 'group', 'aria-label': 'Start a new note' }, WAYS.map(([k, name, d]) => h('button', { k: 'way' + k, onclick: () => start(k, here()) }, sign(d), h('span', {}, name)))),
+    !ui.notesel && (every.length > 0 || folders().length > 0) && h('div', { class: 'folders' }, h('div', { class: 'chips', role: 'group', 'aria-label': 'Folders' }, folders().length > 0 && h('button', { k: 'folderall', 'aria-pressed': String(!inside), onclick: chosen('') }, 'All notes', h('span', { class: 'meta' }, String(every.length))), folders().map(f => folderChip(f, chosen(f.id), inside?.id === f.id, every.filter(n => n.folder === f.id).length)),
+      h('button', { class: 'quiet', k: 'foldernew', onclick: () => { ui.folderedit = 'new'; requestRender(); } }, '+ Folder'), inside && h('button', { class: 'quiet', k: 'folderedit', onclick: () => { ui.folderedit = inside.id; requestRender(); } }, 'Edit folder')), ui.folderedit && folderForm(ui.folderedit === inside?.id ? inside : undefined)),
+    list.length ? h('ul', { class: 'notegrid' + (ui.notesel ? ' choosing' : '') }, list.map(n => card(n, true))) : inside ? h('p', { class: 'meta' }, 'Nothing in here yet. A new note you start now goes in this folder, or choose some under All notes and move them.') : h('div', { class: 'emptyscene' }, bao('nap'), h('p', {}, 'A clean page and a pot of tea.'), h('p', { class: 'meta' }, 'Lists, doodles, half-ideas, that thing you’ll forget by lunch. Every note can have its own paper, lettering and pictures.')),
     theirs.length > 0 && h('section', { class: 'block' }, h('h3', {}, 'Shared with others'), h('ul', { class: 'notegrid' }, theirs.map(t => box('s' + t.id, t.title, t.body, false, t.mine ? t.with.join(', ') || 'Only you, for now' : `From ${t.owner}`, () => { ui.view = 'shared'; ui.sharedopen = t.id; requestRender(); scrollTo(0, 0); }, id => picture(t, id))))));
 }
 register({
   id: 'notes', name: 'Notes', about: 'A notepad with pictures, drawings, tables and your choice of paper.', view,
   // On the calendar: the notes you put on this day.
-  day: date => [on('note', date).length > 0 && h('ul', { class: 'notegrid' }, on('note', date).map(n => { const c = card(n); c.firstChild.addEventListener('click', () => { ui.view = 'notes'; requestRender(); }); return c; })), h('div', { class: 'row' }, h('button', { onclick: () => { ui.view = 'notes'; start('note', { date }); } }, 'Write a note for this day'))],
+  day: date => [on('note', date).length > 0 && h('ul', { class: 'notegrid' }, on('note', date).map(n => { const c = card(n, false); c.firstChild.addEventListener('click', () => { ui.view = 'notes'; requestRender(); }); return c; })), h('div', { class: 'row' }, h('button', { onclick: () => { ui.view = 'notes'; start('note', { date }); } }, 'Write a note for this day'))],
   brief: date => on('note', date).map(nameNote).join(', '), urgent: date => on('note', date).length > 0,
   actions: { 'notes.list': () => all('note'), 'notes.open': id => { ui.view = 'notes'; go(id); },
     // Your own copy of a note someone shares. pics: what's in it, { id, strokes, data, w, h }.

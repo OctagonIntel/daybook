@@ -34,12 +34,12 @@ export function smallBlock({ t, x }, pic) {
   if (t === 'r') return divider(x.way);
   return h('span', { class: `tinytable ${x.head ? 'head' : ''}`, vars: { n: Math.min(3, x.rows[0].length) } }, x.rows.slice(0, 4).flatMap(r => r.slice(0, 3).map(v => h('span', {}, v.slice(0, 40)))));
 }
-export function blockTools({ t, x }, cell, { group, plain, set, shape, shift, drop, done, redraw, isDrawing }) {
+export function blockTools({ t, x }, cell, { group, plain, set, shape, shift, redraw, isDrawing }) {
   const pick = (name, key, options) => group(name, options.map(([v, l]) => { const b = plain(l, () => set({ [key]: v })); b.setAttribute('aria-pressed', String(x[key] === v)); return b; }));
   const tint = (v, l) => { const b = plain('', () => set({ tint: v })); b.className = `blob ${v ? 'pen' + v : 'sheet-plain'}`; b.setAttribute('aria-label', l); b.title = l; b.setAttribute('aria-pressed', String(x.tint === v)); return b; };
-  const last = group('This one', [t === 'i' && isDrawing(x.id) && plain('Draw on it', () => redraw(x.id)), plain('Move up', () => shift(-1)), plain('Move down', () => shift(1)), plain('Take it out', drop), plain('Done', done)]);
+  const last = group('Move', [plain('Move up', () => shift(-1)), plain('Move down', () => shift(1))]);
   if (t === 'r') return [pick('Divider', 'way', [['line', 'Line'], ['dots', 'Dots'], ['wave', 'Wave']]), last];
-  if (t === 'i') return [pick('Size', 'size', [['small', 'Small'], ['half', 'Half'], ['full', 'Full']]), pick('Place', 'at', [['left', 'Left'], ['mid', 'Middle'], ['right', 'Right']]), pick('Frame', 'frame', [['round', 'Soft'], ['plain', 'None'], ['photo', 'Photo'], ['tape', 'Taped']]),
+  if (t === 'i') return [isDrawing(x.id) && group('Drawing', [plain('Draw on it', () => redraw(x.id))]), pick('Size', 'size', [['small', 'Small'], ['half', 'Half'], ['full', 'Full']]), pick('Place', 'at', [['left', 'Left'], ['mid', 'Middle'], ['right', 'Right']]), pick('Frame', 'frame', [['round', 'Soft'], ['plain', 'None'], ['photo', 'Photo'], ['tape', 'Taped']]),
     group('Words under it', [h('input', { maxlength: 160, 'aria-label': 'Words under the picture', placeholder: 'Say something about it', value: x.cap, onchange: e => set({ cap: e.target.value.trim() }) })]), last];
   const head = plain('Top row as title', () => set({ head: !x.head })); head.setAttribute('aria-pressed', String(x.head));
   return [group(cell ? `Table, row ${cell.r + 1}, column ${cell.c + 1}` : 'Table', [plain('Add row', () => shape('row')), plain('Add column', () => shape('col')), x.rows.length > 1 && plain('Remove row', () => shape('norow')), x.rows[0].length > 1 && plain('Remove column', () => shape('nocol')), head]), group('Title colour', [tint('', 'Plain'), tint('A', 'Mango'), tint('B', 'Lychee'), tint('C', 'Matcha'), tint('D', 'Taro')]), last];
