@@ -313,8 +313,15 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register(only ? only.createScriptURL('') : 'sw.js').catch(() => {});
   navigator.serviceWorker.addEventListener('message', e => { if (e.data?.view) show(e.data.view); });
 }
+// The app icon's shortcuts for something new wait until your things are here, so it's saved with the rest.
+function startNew(what, tries = 0) {
+  if (link.state === 'setup' || tries > 240) return;
+  if (['connecting', 'locked'].includes(link.state) || welcoming()) return void setTimeout(() => startNew(what, tries + 1), 250);
+  ui.started = true; if (what === 'note' && can('notes.new')) act('notes.new'); else { ui.view = 'calendar'; pick(today()); if (what === 'event' && has('plans')) openPlan(null, today()); }
+}
 // A tapped reminder says which page it's about.
 function show(view) {
+  if (view === 'event' || view === 'note') return startNew(view);
   ui.started = true; ui.view = view; ui.edit = null; doTapped();
   if (view === 'bao') ui.baotab = 'talk';
   if (view === 'calendar') pick(today()); else requestRender();

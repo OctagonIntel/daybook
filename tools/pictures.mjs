@@ -20,6 +20,8 @@ const page = (w, h, body) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w
 const KINDS = {
   plan: ['#ecd3bf', { hold: 'calendar' }], morning: ['#f0dfb6', { mood: 'party' }], step: ['#d9ddc2', { hold: 'goals' }], checkin: ['#e9d0cb', { mood: 'love' }], rate: ['#dcd3e0', { mood: 'happy' }],
   study: ['#cfdccf', { hold: 'study', worn: [{ where: 'face', kids: GLASSES.art }] }], training: ['#e6d5bd', { hold: 'training' }], copy: ['#ddd8cf', { hold: 'insights' }], wander: ['#d9d3dd', { mood: 'nap' }], hello: ['#f0d9c2', { mood: 'party' }],
+  // For the shortcuts on the app's icon: a calendar page for a new event, a pencil for a new note.
+  event: ['#d6ddc4', { worn: [{ where: 'body', kids: [['rect', { x: 62, y: 62, width: 32, height: 30, rx: 4, fill: '#fffaf0', stroke: '#6b452e', 'stroke-width': 1.6 }], P('M62.800 70v-4q0-3.200 3.200-3.200h24q3.200 0 3.200 3.200v4z', '#c65f41'), L('M78 75v12M72 81h12', '#6b452e', 3)] }] }], note: ['#e9dcb8', { hold: 'calendar' }],
 };
 const icon = ([bg, look], n = 192, fill = 0.84) => page(n, n, `<rect width="${n}" height="${n}" fill="${bg}"/><circle cx="${n / 2}" cy="${n * 0.56}" r="${n * 0.43}" fill="#fff" opacity=".34"/>${figure({ shadow: true, ...look }, (n * (1 - fill)) / 2, n * (0.47 - fill * 0.57), n * fill)}`);
 

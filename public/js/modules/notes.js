@@ -151,7 +151,7 @@ register({
   // On the calendar: the notes you put on this day.
   day: date => [on('note', date).length > 0 && h('ul', { class: 'notegrid' }, on('note', date).map(n => { const c = card(n, false); c.firstChild.addEventListener('click', () => { ui.view = 'notes'; requestRender(); }); return c; })), h('div', { class: 'row' }, h('button', { onclick: () => { ui.view = 'notes'; start('note', { date }); } }, 'Write a note for this day'))],
   brief: date => on('note', date).map(nameNote).join(', '), urgent: date => on('note', date).length > 0,
-  actions: { 'notes.list': () => all('note'), 'notes.name': nameNote, 'notes.make': title => { const id = newId('note'); set(id, { type: 'note', title: title.slice(0, 120), body: '', at: new Date().toISOString() }); return id; }, 'notes.open': id => { ui.view = 'notes'; go(id); },
+  actions: { 'notes.list': () => all('note'), 'notes.name': nameNote, 'notes.make': title => { const id = newId('note'); set(id, { type: 'note', title: title.slice(0, 120), body: '', at: new Date().toISOString() }); return id; }, 'notes.new': () => { ui.view = 'notes'; go(begin()); }, 'notes.open': id => { ui.view = 'notes'; go(id); },
     // Your own copy of a note someone shares. pics: what's in it, { id, strokes, data, w, h }.
     'notes.keep': ({ title, body, pics }) => { const id = begin('', { title }), to = new Map(pics.map(({ id: p, ...data }) => [p, addPic(id, data)])); set(id, { body: swapPics(body, to) }); return id; } },
 });
