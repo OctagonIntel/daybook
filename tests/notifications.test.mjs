@@ -25,7 +25,7 @@ test('every kind of reminder has its own picture, and every picture exists', asy
   }
   const w = worker();
   await w.fire('push', { data: null });
-  assert.equal(w.shown[0].title, 'Daybook');
+  assert.equal(w.shown[0].title, 'Little Dumpling');
 });
 test('a new morning list replaces yesterday’s, but plans stay', async () => {
   const closed = [], old = t => ({ tag: t, close: () => closed.push(t) });

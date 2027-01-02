@@ -33,7 +33,7 @@ async function join() {
 async function turnOn() {
   ui.reminding = true; ui.remindError = ''; requestRender();
   try {
-    if ((await Notification.requestPermission()) !== 'granted') throw new Error('Notifications are blocked for Daybook. Allow them in your browser or phone settings, then try again.');
+    if ((await Notification.requestPermission()) !== 'granted') throw new Error('Notifications are blocked for Little Dumpling. Allow them in your browser or phone settings, then try again.');
     await join();
     mark(user().id);
     set('settings', { type: 'settings', remindOn: true });
@@ -60,9 +60,18 @@ export function coming() {
   } });
   return settings().discreet ? list.map(discreet) : list;
 }
+// Nudges about shared things start with the other person's change, so the database only needs to know whether you want them.
+let wanted = '';
+async function wants() {
+  const now = { shared: setup(settings().remind).shared.on && can('shared.things'), hide: !!settings().discreet }, key = user().id + JSON.stringify(now);
+  if (key === wanted) return;
+  try { await remind('wants', now); } catch (e) { if (e.code !== 'PGRST202') throw e; } // the database may not have this yet
+  wanted = key;
+}
 let sent = '', busy = false;
 export async function upload(force, extra = []) {
   if (!settings().remindOn || !user() || link.state !== 'online' || busy) return;
+  await wants();
   const items = [...extra, ...coming()].slice(0, 200), key = user().id + JSON.stringify(items);
   if (!force && key === sent) return;
   busy = true;
@@ -85,16 +94,16 @@ export function reminderSettings() {
     x.week && h('div', { class: 'chips days' }, [1, 2, 3, 4, 5, 6, 0].map(d => h('button', { k: `remday${x.id}${d}`, 'aria-pressed': String(x.week.includes(d)), onclick: () => save(x.id, { week: x.week.includes(d) ? x.week.filter(n => n !== d) : [...x.week, d] }) }, WEEK[d])))];
   const wander = settings().remind?.wander?.on || false, goals = journeys().filter(g => !g.done), next = coming().slice(0, 3);
   return [
-    !able() ? h('p', {}, ios ? 'On iPhone, first add Daybook to your home screen: Share, then Add to Home Screen. Open it from there and come back here.' : 'This browser can’t show notifications.')
+    !able() ? h('p', {}, ios ? 'On iPhone, first add Little Dumpling to your home screen: Share, then Add to Home Screen. Open it from there and come back here.' : 'This browser can’t show notifications.')
       : onHere() ? h('div', { class: 'row' }, h('button', { onclick: async () => { try { await upload(true, [{ id: 'test', at: new Date(Date.now() + 3000).toISOString(), title: `${baoName()} says hello`, body: 'This is how I’ll look when I have news.', view: 'calendar' }]); toast('A test is on its way, within about a minute'); } catch (e) { toast(e.message); } } }, 'Send a test'), h('button', { onclick: turnOff }, 'Turn off on this device'))
         : h('div', { class: 'row' }, h('button', { class: 'primary', disabled: !!ui.reminding, onclick: turnOn }, ui.reminding ? 'Turning on…' : 'Turn on for this device'), h('span', { class: 'meta' }, 'Each phone or computer is switched on separately.')),
     ui.remindError && h('p', { class: 'error', role: 'alert' }, ui.remindError),
     row('Hide details', !!settings().discreet, v => set('settings', { type: 'settings', discreet: v }), 'Notifications don’t name your plans or goals, so a locked screen gives nothing away', 'discreet'),
     h('h4', {}, 'What to remind you about'),
-    KINDS.map(({ id }) => k[id]).filter(x => ({ study: can('study.on'), training: can('training.days'), checkin: can('chat.view'), meds: can('rating.on') && !settings().nocare, cycle: can('cycle.ahead'), fertile: !!act('cycle.fertility') })[x.id] ?? true).map(x => h('div', { class: 'remind' }, row(x.name, x.on, v => save(x.id, { on: v }), x.about, x.id), x.on && h('div', { class: 'row' }, extra(x)))),
+    KINDS.map(({ id }) => k[id]).filter(x => ({ study: can('study.on'), training: can('training.days'), checkin: can('chat.view'), shared: can('shared.things'), meds: can('rating.on') && !settings().nocare, cycle: can('cycle.ahead'), fertile: !!act('cycle.fertility') })[x.id] ?? true).map(x => h('div', { class: 'remind' }, row(x.name, x.on, v => save(x.id, { on: v }), x.about, x.id), x.on && h('div', { class: 'row' }, extra(x)))),
     can('study.on') && row('When I wander off while studying', wander, v => save('wander', { on: v }), 'A nudge as soon as you leave the clock', 'wander'),
     goals.length > 0 && k.steps.on && [h('h4', {}, 'Goals that may remind you'), goals.map(g => row(g.title, !g.quiet, v => set(g.id, { quiet: !v }), '', g.id))],
     h('p', { class: 'meta' }, next.length ? `Coming next: ${next.map(n => `${n.title} (${new Date(n.at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })})`).join(', ')}.` : 'Nothing is coming up with these choices.'),
-    h('p', { class: 'meta' }, 'You can also silence a single plan: open it and untick “Remind me”. Open Daybook at least once a month to keep reminders coming.'),
+    h('p', { class: 'meta' }, 'You can also silence a single plan: open it and untick “Remind me”. Open Little Dumpling at least once a month to keep reminders coming.'),
   ];
 }

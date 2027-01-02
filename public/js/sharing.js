@@ -36,6 +36,15 @@ export function sharedPlans() {
 }
 export const thing = id => things().find(t => t.id === id);
 
+// What someone else changed since you last opened it. The first answer on a device counts as seen, so nothing old is called new.
+export const isNew = t => !!t.edited && !!box().seen && box().seen[t.id] !== t.at;
+export const changed = t => isNew(t) && t.id in box().seen; // rather than shared with you for the first time
+export const news = () => (box().view ? box().view.things.filter(isNew).length + people().filter(p => p.state === 'asks').length : 0);
+export function saw(t) { if (t && isNew(t)) { box().seen[t.id] = t.at; setTimeout(keep, 0); } }
+// Opening the page also cancels notifications that are still waiting. Nothing depends on it, so it may fail quietly.
+let looked = '';
+export function looking() { if (loaded() && looked !== box().tag) { looked = box().tag; cloud.remind('seen', {}).catch(() => {}); } }
+
 const WORDS = { PGRST202: 'Sharing isn’t set up in the database yet.' };
 export const explain = e => (!e.status || e.status >= 500 ? 'That needs a connection. Try again when you’re online.' : WORDS[e.code] || e.message);
 let again = false;
@@ -55,7 +64,7 @@ export async function refresh() {
       }
       const v = await cloud.share('view', { seen: box().view ? box().tag : null });
       if (me() !== owner) return;
-      if (v) { const { tag, ...view } = v; Object.assign(box(), { tag, view }); }
+      if (v) { const { tag, ...view } = v, old = box().seen; Object.assign(box(), { tag, view, seen: Object.fromEntries(view.things.filter(t => !old || t.id in old).map(t => [t.id, old ? old[t.id] : t.at])) }); }
       if (v || state.error) { state.error = ''; keep(); }
     } while (again);
   } catch (e) { const said = explain(e); if (!e.signedOut && state.error !== said) { state.error = said; requestRender(); } } finally { state.busy = false; }

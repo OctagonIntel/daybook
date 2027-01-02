@@ -1,6 +1,6 @@
 // Lets the app open without a connection. Always prefers the newest version when online.
 const CACHE = 'daybook-app';
-const FILES = ['./', 'style.css', 'privacy.html', 'terms.html', 'app.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable.png', 'foods.json', ...['app', 'core', 'cloud', 'config', 'looks', 'settings-page', 'pal', 'bao-art', 'pull', 'smalltalk', 'blend', 'dates', 'find-all', 'talk', 'remind-plan', 'reminders', 'safekeeping', 'bin', 'cycle-math', 'sleep', 'sharing', 'note-doc', 'note-pad', 'note-blocks', 'pictures', 'drawing', 'shelf', 'account', 'reset', 'way-in', 'care', 'plan-share'].map(m => `js/${m}.js`),
+const FILES = ['./', 'style.css', 'privacy.html', 'terms.html', 'app.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable.png', 'foods.json', ...['app', 'core', 'cloud', 'config', 'looks', 'settings-page', 'pal', 'bao-art', 'pull', 'smalltalk', 'blend', 'dates', 'find-all', 'talk', 'remind-plan', 'reminders', 'safekeeping', 'bin', 'cycle-math', 'sleep', 'sharing', 'note-doc', 'note-pad', 'note-blocks', 'pictures', 'drawing', 'shelf', 'account', 'reset', 'welcome', 'way-in', 'care', 'plan-share'].map(m => `js/${m}.js`),
   ...['rating', 'plans', 'meals', 'goals', 'goal-timeline', 'journeys', 'bao', 'training', 'food', 'food-text', 'food-library', 'chart', 'insights', 'study', 'study-clock', 'chat', 'room', 'memories', 'recipes', 'starters', 'meal-plan', 'search', 'memory', 'memory-read', 'cycle', 'shared', 'notes', 'care-day'].map(m => `js/modules/${m}.js`)];
 const URLS = new Set(FILES.map(f => new URL(f, self.registration.scope).href));
 
@@ -34,6 +34,7 @@ const LOOKS = {
   copy: { buttons: [['open', 'Open settings']] },
   cycle: { as: 'hello', buttons: [['open', 'Open']] },
   fertile: { as: 'hello', buttons: [['open', 'Open']] },
+  shared: { as: 'hello', buttons: [['open', 'Show me']] },
   meds: { as: 'hello', buttons: [['open', 'Open']] },
   test: { as: 'hello', wide: true, buttons: [['open', 'Hello, you']] },
 };
@@ -43,8 +44,8 @@ self.addEventListener('push', e => {
   const tag = m.tag || 'daybook', kind = tag.split(':')[0], look = LOOKS[kind] || {}, picture = look.as || (LOOKS[kind] ? kind : 'hello');
   e.waitUntil((async () => {
     // Yesterday's list or nudge is no use once today's arrives.
-    if (kind !== 'plan' && kind !== 'step') for (const old of await self.registration.getNotifications()) if (old.tag !== tag && old.tag.split(':')[0] === kind) old.close();
-    await self.registration.showNotification(m.title || 'Daybook', {
+    if (!['plan', 'step', 'shared'].includes(kind)) for (const old of await self.registration.getNotifications()) if (old.tag !== tag && old.tag.split(':')[0] === kind) old.close();
+    await self.registration.showNotification(m.title || 'Little Dumpling', {
       body: m.body || '', tag, icon: `notes/${picture}.png`, badge: 'notes/badge.png', ...(look.wide ? { image: `notes/wide-${picture}.png` } : {}),
       actions: (look.buttons || []).map(([action, title]) => ({ action, title })), vibrate: [40, 60, 40], data: { view: m.view || 'calendar' },
     });
@@ -53,9 +54,9 @@ self.addEventListener('push', e => {
 // A button is left as a note for the app, which does the work once it is open and signed in. It stays on this device.
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  const view = e.notification.data?.view || 'calendar', act = e.action;
+  const view = e.notification.data?.view || 'calendar', act = e.action || (view === 'shared' ? 'show' : ''); // a shared thing opens itself, button or not
   e.waitUntil((async () => {
-    if (act && act !== 'open') await (await caches.open(CACHE)).put('tapped', new Response(JSON.stringify({ act, tag: e.notification.tag, at: Date.now() })));
+    if (act && (act !== 'open' || view === 'shared')) await (await caches.open(CACHE)).put('tapped', new Response(JSON.stringify({ act, tag: e.notification.tag, at: Date.now() })));
     const open = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).find(c => c.url.startsWith(self.registration.scope));
     if (open) { await open.focus(); open.postMessage({ view }); } else await self.clients.openWindow('./?view=' + encodeURIComponent(view));
   })());

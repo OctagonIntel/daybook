@@ -6,6 +6,7 @@ export const KINDS = [
   { id: 'morning', name: 'Morning list', about: 'What’s on today, if anything is', on: true, at: '08:00' },
   { id: 'steps', name: 'Goal steps', about: 'When a step’s date is close', on: true, at: '09:00', days: '1' },
   { id: 'checkin', name: 'Weekly check-in', about: 'Two minutes to look back and plan', on: true, at: '17:00', day: '0' },
+  { id: 'shared', name: 'Shared things', about: 'When someone adds, changes or shares something, or wants to connect', on: true }, // sent by the database, see reminders.sql
   { id: 'rate', name: 'Rate the day', about: 'Only if you haven’t yet', on: false, at: '20:30' },
   { id: 'study', name: 'Time to study', about: 'On the days you choose, unless you already have', on: false, at: '18:30', week: [1, 2, 3, 4] },
   { id: 'training', name: 'Time to train', about: 'On the days you choose, unless you already have', on: false, at: '17:30', week: [1, 3, 5] },
@@ -31,12 +32,12 @@ export function schedule({ today, now, saved, what, days = 30 }) {
     if (k.rate.on && !what.rated(d)) add(`rate:${d}`, at(d, k.rate.at), 'How was today?', 'One tap gives the day its colour.', 'rate');
     if (k.study.on && k.study.week.includes(weekday(d)) && !what.studied(d)) add(`study:${d}`, at(d, k.study.at), 'Time to study', `${what.name} has found the glasses. Even ten minutes makes a bun.`, 'study');
     if (k.training.on && k.training.week.includes(weekday(d)) && !what.trained(d)) add(`training:${d}`, at(d, k.training.at), 'Time to train', 'Short and easy still counts.', 'training');
-    if (k.meds.on) for (const time of [...new Set((what.meds?.(d) || []).map(m => m.time))]) add(`meds:${d}:${time}`, at(d, time), 'A small reminder', 'Something to tick off in Daybook.', 'calendar'); // never says what, on a locked screen
+    if (k.meds.on) for (const time of [...new Set((what.meds?.(d) || []).map(m => m.time))]) add(`meds:${d}:${time}`, at(d, time), 'A small reminder', 'Something to tick off in Little Dumpling.', 'calendar'); // never says what, on a locked screen
     for (const [id, less] of [['cycle', Number(k.cycle.days)], ['fertile', 0]]) if (k[id].on && what.cycle?.[id === 'cycle' ? 'period' : 'fertile'].includes(addDays(d, less))) add(`${id}:${d}`, at(d, k[id].at), what.cycle.say || 'A heads-up for the days ahead', 'Open to see.', 'cycle');
-    if (k.copy.on && d.endsWith('-01')) add(`copy:${d}`, at(d, k.copy.at), 'Save a copy of Daybook?', 'It’s in Settings, under Account.', 'settings');
+    if (k.copy.on && d.endsWith('-01')) add(`copy:${d}`, at(d, k.copy.at), 'Save a copy of Little Dumpling?', 'It’s in Settings, under Account.', 'settings');
   }
   return out.sort((a, b) => a.at.localeCompare(b.at)).slice(0, 200);
 }
 // The same notification without saying what it is about.
 const VAGUE = { plan: 'Something you planned is coming up', morning: 'Your list for today is ready', step: 'A goal step is close', cycle: 'A heads-up for the days ahead', fertile: 'A heads-up for the days ahead' };
-export const discreet = n => { const say = VAGUE[n.id.split(':')[0]]; return say ? { ...n, title: 'Daybook', body: say } : n; };
+export const discreet = n => { const say = VAGUE[n.id.split(':')[0]]; return say ? { ...n, title: 'Little Dumpling', body: say } : n; };
