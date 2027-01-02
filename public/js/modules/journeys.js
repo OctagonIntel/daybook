@@ -36,7 +36,7 @@ export function status(g) {
 
 // ---------- pictures ----------
 function path(g, s, lead) {
-  const mood = { done: 'party', late: 'wait', ahead: 'party', ok: 'happy' }[s.state], dates = s.steps.map(x => x.date).filter(Boolean);
+  const near = g.due && s.next && daysBetween(today(), g.due) <= 3, mood = { done: 'proud', late: 'wait', ahead: 'proud', ok: near ? 'scared' : 'happy' }[s.state], dates = s.steps.map(x => x.date).filter(Boolean);
   const from = [g.start, ...dates].sort()[0], to = [g.due, ...dates].sort().at(-1) || from, total = Math.max(1, daysBetween(from, to)), pct = n => Math.min(100, Math.max(0, n * 100)) + '%';
   // Without a finish date the line counts steps instead of days.
   const x = g.due ? t => pct(daysBetween(from, t.date) / total) : t => pct((s.steps.indexOf(t) + 1) / s.steps.length), at = g.due ? pct(daysBetween(from, s.at) / total) : pct(s.done.length / (s.steps.length || 1));
@@ -156,7 +156,7 @@ function card(g, i) {
     (g.due || open) && s.steps.length > 0 && path(g, s, i === 0),
     open ? trail(g, s) : s.next && h('ul', { class: 'list' }, stepRow(s.next, 'goal', true)),
     open && !g.done && addStep(g), money(g, open),
-    h('div', { class: 'row tools-row' }, h('button', { class: 'quiet', onclick: flip }, open ? 'Show less' : s.steps.length ? `See all ${s.steps.length} steps` : 'Add steps'),
+    h('div', { class: 'row tools-row' }, h('button', { class: 'quiet', onclick: flip }, open ? 'Show less' : s.steps.length ? s.steps.length === 1 ? 'See the step' : `See all ${s.steps.length} steps` : 'Add steps'),
       h('button', { class: 'quiet', onclick: () => { ui.edit = g.id; requestRender(); } }, 'Edit'),
       !g.done && g.area === 'education' && can('study.start') && h('button', { class: 'quiet', onclick: () => act('study.start', { goal: g.id, step: s.next?.id || '' }) }, 'Study'),
       open && !g.done && g.due && left.length > 1 && h('button', { class: 'quiet', onclick: () => change(spread(left, today(), g.due > today() ? g.due : months(3)), 'Steps spaced out evenly') }, 'Space steps out'),
