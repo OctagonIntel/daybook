@@ -10,7 +10,7 @@ import { bao, sticker } from './modules/bao.js';
 import { eventsOn, isDone, planBy, openPlan, countdowns } from './modules/plans.js';
 import { long } from './plan-dates.js';
 import { reschedule } from './modules/plans.js';
-import { weekView, weekDays, weekTitle, weekSize } from './week.js';
+import { weekView, weekDays, weekTitle } from './week.js';
 import { lift, dragging, dayAt, arrange } from './drag.js';
 import { refreshGoogle } from './google.js';
 import { dueOn, finishOn } from './modules/journeys.js';
@@ -177,8 +177,8 @@ const swipe = move => ({
 function calendarPage() {
   if (!has('plans') && ui.mode === 'week') ui.mode = 'month';
   const year = ui.mode === 'year', week = ui.mode === 'week', days = week && weekDays();
-  const move = n => { if (week) { const d = addDays(weekSize() === 3 ? days[0] : ui.date, n * weekSize()); ui.threefrom = weekSize() === 3 ? d : ''; return pick(d); } ui.month = addMonths(ui.month, year ? n * 12 : n); requestRender(); };
-  const modes = [has('plans') && ['week', weekSize() === 3 ? '3 days' : 'Week'], ['month', 'Month'], ['year', 'Year']].filter(Boolean), what = year ? 'year' : week ? (weekSize() === 3 ? 'three days' : 'week') : 'month';
+  const move = n => { if (week) return pick(addDays(ui.date, n * 7)); ui.month = addMonths(ui.month, year ? n * 12 : n); requestRender(); };
+  const modes = [has('plans') && ['week', 'Week'], ['month', 'Month'], ['year', 'Year']].filter(Boolean), what = year ? 'year' : week ? 'week' : 'month';
   return h('div', { class: 'calendar' + (week ? ' weekly' : '') },
     h('div', { class: 'board', ...swipe(move), ...holding },
       !week && can('chat.view') && act('chat.quick'),
