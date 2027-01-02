@@ -81,7 +81,7 @@ function session() {
   const pot = steamer(0, !!now.since); pot.style.setProperty('--steam', String(Math.min(1, t / (now.minutes * 60000 || 25 * 60000))));
   return h('section', { class: 'studying' },
     get(now.step) && h('p', { class: 'meta' }, get(now.goal)?.title || ''), h('h3', {}, goalName(now)),
-    h('div', { class: 'desk' }, bao(now.paused ? 'nap' : 'happy', GLASSES, `${name}, reading beside you`, now.paused ? '' : 'study'), pot),
+    h('div', { class: 'desk' }, bao(now.paused ? 'nap' : 'focus', GLASSES, `${name}, reading beside you`, now.paused ? '' : 'study'), pot),
     h('p', { class: 'clock', role: 'timer' }, face(t)), h('p', { class: 'meta' }, now.paused ? 'Paused' : now.rang ? 'Time’s up. Anything more is extra.' : now.minutes ? `of ${now.minutes} minutes` : 'No limit'),
     now.gap > 0 ? h('div', { class: 'gap' }, h('p', { class: 'bubble' }, `You were away for ${gone < 1 ? 'less than a minute' : length(gone)}, so I held the clock. Were you still studying?`),
       h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => { keep(decide(now, true)); requestRender(); } }, 'Yes, count it'), h('button', { onclick: () => { keep(decide(now, false)); requestRender(); } }, 'No, leave it out')))

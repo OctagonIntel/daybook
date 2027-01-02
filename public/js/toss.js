@@ -25,3 +25,15 @@ export const EATEN = {
   any: ['Nom. Still warm.', 'You made this by studying? It tastes clever.', 'For me? I’ll act surprised.', 'Delicious. I have no further questions.'],
   gold: 'A golden one? I’ll chew slowly. This took you fifty hours.', dawn: 'Tastes like sunrise. And a little like yawning.', moon: 'A midnight snack, at last.', comeback: 'This one tastes like you came back.', long: 'Slow-steamed. I can taste the patience.', weekend: 'Mmm. Saturday flavour.',
 };
+
+// Being swung about. Every sharp turn at speed adds up and wears off again. Gives back 0 (fine), 1 (frightened) or 2 (dizzy).
+export function swing(s, x, y, t) {
+  if (s.t === undefined) { Object.assign(s, { x, y, t, way: null, turned: 0 }); return 0; }
+  const dx = x - s.x, dy = y - s.y, ms = Math.max(1, t - s.t), far = Math.hypot(dx, dy); if (far < 10 && ms < 250) return grade(s);
+  s.turned *= 0.5 ** (ms / 1400); const speed = far / ms, way = Math.atan2(dy, dx);
+  if (speed > 0.6) { if (s.way !== null) { const a = Math.abs(way - s.way) % (2 * Math.PI); s.turned += Math.min(a, 2 * Math.PI - a); } s.way = way; } else if (ms > 300) s.way = null;
+  Object.assign(s, { x, y, t, speed }); return grade(s);
+}
+const grade = s => (s.turned > 15 ? 2 : s.turned > 5 || s.speed > 2.2 ? 1 : 0);
+export const DIZZY = ['I need a minute. And a bucket.', 'Which one of you is the calendar?', 'My filling has moved.', 'Please tell the room to sit down.', 'I’m fine. All three of me.'];
+export const BETTER = 'That settled my stomach. Thank you.';

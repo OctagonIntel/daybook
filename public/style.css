@@ -523,7 +523,7 @@ button.itemtext { border-radius: var(--r); font-weight: 400; } button.itemtext .
 @media (max-width: 860px) { #toast { bottom: calc(150px + env(safe-area-inset-bottom)); } main { padding-bottom: 130px; } .top nav button[aria-current] { background: none; } .top nav button[aria-current] svg { background: var(--press); border-radius: 14px; box-sizing: content-box; padding: 3px 14px; margin: -3px 0; } }
 @media (min-width: 861px) { .palbody, .palbody:hover { width: 76px; height: 86px; left: -38px; } .palbody .bao { width: 76px; } #pal .bubble { bottom: 92px; } }
 @media (prefers-reduced-motion: no-preference) {
-  .bao .eyes { transform-box: fill-box; transform-origin: center; animation: blink 4.6s infinite; } .bao.nap .eyes, .bao.party .eyes { animation: none; }
+  .bao .eyes { transform-box: fill-box; transform-origin: center; animation: blink 4.6s infinite; } .bao:is(.nap, .party, .sick, .shy, .proud, .shock) .eyes { animation: none; }
   .walking .legs, .busy .legs { animation: step .22s ease-in-out infinite alternate; } .walking .body, .busy .body { animation: waddle .22s ease-in-out infinite alternate !important; transform-origin: 50% 95%; }
   .legs { transform-box: fill-box; transform-origin: center top; }
   .hop .bao { animation: hop .5s ease-out 2; } .boing .bao { animation: boing .5s ease-out; transform-origin: 50% 100%; } .wave .bao { animation: wave .9s ease-in-out; transform-origin: 50% 100%; } .munch .mouth { animation: munch .25s linear 8; transform-box: fill-box; transform-origin: center; } .peer .eyes { animation: peer 1.8s ease-in-out; }
@@ -905,3 +905,10 @@ input.picker { cursor: pointer; caret-color: transparent; } .datepick { min-widt
 .trickbar { height: 8px; border-radius: 4px; background: var(--press); overflow: hidden; margin: 14px 0 6px; } .trickbar i { display: block; width: var(--done, 0); height: 100%; border-radius: 4px; background: var(--act); } #tricksay { margin: 12px 0 0; } #tricksay:empty { display: none; }
 #pal.tricking .palbody { translate: 0 4%; } #pal.perched.tricking .palbody { translate: none; }
 @media (forced-colors: active) { .trickbar { border: 1px solid; } .trickbar i { forced-color-adjust: none; } }
+
+/* Faces */
+.palbody :is(.sick, .shy, .scared) .eyes { translate: none; }
+@media (prefers-reduced-motion: no-preference) { .bao.sick .body { animation: queasy 1.5s ease-in-out infinite; transform-origin: 50% 95%; } .bao.scared .body { animation: shiver .12s linear infinite alternate; } .bao.proud .body { animation: breathe 2s ease-in-out infinite; }
+  @keyframes queasy { 0%, 100% { transform: rotate(-4deg) scale(1.02, .98); } 50% { transform: rotate(4deg) scale(.98, 1.02); } } @keyframes shiver { from { transform: translateX(-.7px); } to { transform: translateX(.7px); } } }
+/* A message at the bottom is no reason to move for a Bao who sits somewhere else. */
+body #pal.perched .palbody, body #pal.perched .palbody:hover { translate: none; } @media (min-width: 861px) { body #pal:not(.tuck, .duck) .palbody, body #pal:not(.tuck, .duck) .palbody:hover { translate: 0 42%; } body #pal.up:not(.duck) .palbody { translate: 0 4%; } body #pal:is(.perched, .carried) .palbody { translate: none; } }

@@ -3,7 +3,7 @@
 import { h, act, requestRender, all, get, set, getAny, settings, today, fmt, link, waiting, watch, can, ui } from './core.js';
 import { bao, baoName, special, manner, plainBun } from './modules/bao.js';
 import { lift } from './drag.js';
-import { thrown, flight, TICKLED, TOSSED, EATEN } from './toss.js';
+import { thrown, flight, swing, TICKLED, TOSSED, EATEN, DIZZY, BETTER } from './toss.js';
 import { plansOn, isDone } from './modules/plans.js';
 import { canTick } from './plan-dates.js';
 import { played, learned, perform } from './tricks.js';
@@ -59,7 +59,7 @@ function draw() {
   if (key === look) return;
   look = key;
   home.dataset.size = settings().palsize || 'normal';
-  body.replaceChildren(bao(mood, null, `${baoName()}. Tap to chat`, mood === 'nap' ? '' : ui.view));
+  body.replaceChildren(bao(mood, null, `${baoName()}. Tap to chat`, ['nap', 'sick', 'scared', 'shock', 'shy'].includes(mood) ? '' : ui.view));
 }
 function feel(m, ms) { mood = m; draw(); clearTimeout(moodTimer); if (ms) moodTimer = setTimeout(() => { mood = 'happy'; draw(); }, ms); }
 // Stands up in full for a while, then goes back to peeking over the edge.
@@ -96,7 +96,7 @@ const leave = () => { if (spot) hush(); spot = null; home.classList.remove('perc
 // He makes himself smaller if that helps, and may lean over the lower edge of something big, never over a small button.
 function room(b, want) { for (const fit of [1, 0.82, 0.66]) { const at = along(b, want, fit); if (at !== null) return { at, fit }; } return null; }
 function along(b, want, fit) {
-  const half = (body.offsetWidth * fit) / 2, tall = body.offsetHeight * fit, top = b.top + scrollY, CONTROLS = 'main button, main input, main textarea, main select, main summary, main a, main label, main [contenteditable]';
+  const half = (body.offsetWidth * fit) / 2, tall = body.offsetHeight * fit, top = b.top + scrollY, CONTROLS = 'main button, main input, main textarea, main select, main summary, main a, main label, main [contenteditable]' + (scrollY < 60 ? ', .top button' : '');
   const busy = [...document.querySelectorAll(CONTROLS)].map(e => e.getBoundingClientRect()).filter(r => r.width && r.bottom > b.top - tall + 4 && r.top < b.top - 1 && (r.height < 44 || r.bottom - (b.top - tall) > r.height * 0.45)), free = at => at - half >= 2 && at + half <= document.documentElement.clientWidth - 2 && !busy.some(r => r.left < at + half - 5 && r.right > at - half + 5);
   if (top < tall + 4) return null; for (let d = 0; d < b.width; d += 8) for (const at of [want + d, want - d]) if (at >= b.left + 8 && at <= b.right - 8 && free(at)) return at; return null;
 }
@@ -127,21 +127,25 @@ function fly(path, fit, done) {
   home.classList.add('falling');
   const run = (falling = body.animate(path.map((p, i) => { const k = i / (path.length - 1); return { transform: `translate(${((p.x - last.x) / fit).toFixed(1)}px, ${((p.y - last.y) / fit).toFixed(1)}px) scale(${((1 + (fit - 1) * k) / fit).toFixed(3)}) rotate(${(turn * k).toFixed(0)}deg)` }; }), { duration: path.length * 16 })); run.onfinish = end;
 }
-let trail = [];
+let trail = [], swung = {}, dizzy = false, easing;
+// His face while he's in your hand. Once he's dizzy he stays dizzy until he's had a rest.
+function held(level) { if (level === 2) dizzy = true; const m = dizzy ? 'sick' : level ? 'scared' : 'party'; if (m !== mood) feel(m); }
+function settled() { if (!dizzy) { feel('happy'); return false; } dizzy = false; feel('sick', 6000); stand(6000); if (mode() === 'on') talk(pick(DIZZY), 4200); return true; }
 body.addEventListener('pointerdown', e => lift(e, { el: body, ghost: false, hold: 0,
-  start() { falling?.cancel(); falling = null; home.classList.remove('falling'); trail = []; carried = true; wake(); hush(); home.classList.add('carried'); home.classList.remove('perched', 'tuck', 'duck', 'walking'); home.style.setProperty('--cx', `${e.clientX}px`); home.style.setProperty('--cy', `${e.clientY}px`); feel('party'); },
-  move(cx, cy) { trail.push({ x: cx, y: cy, t: performance.now() }); if (trail.length > 12) trail.shift(); home.style.setProperty('--cx', `${cx}px`); home.style.setProperty('--cy', `${cy}px`); },
+  start() { falling?.cancel(); falling = null; home.classList.remove('falling'); trail = []; swung = {}; dizzy = false; carried = true; wake(); hush(); home.classList.add('carried'); home.classList.remove('perched', 'tuck', 'duck', 'walking'); home.style.setProperty('--cx', `${e.clientX}px`); home.style.setProperty('--cy', `${e.clientY}px`); feel('party'); },
+  move(cx, cy) { trail.push({ x: cx, y: cy, t: performance.now() }); if (trail.length > 12) trail.shift(); held(swing(swung, cx, cy, performance.now())); clearTimeout(easing); easing = setTimeout(() => { if (carried) { swung = {}; held(0); } }, 500); home.style.setProperty('--cx', `${cx}px`); home.style.setProperty('--cy', `${cy}px`); },
   drop(cx, cy) {
     const v = calm.matches ? null : thrown(trail, performance.now()), edges = v && blocks().map(b => b.getBoundingClientRect()), path = v && flight({ x: cx, y: cy + 34 }, v, { left: 34, right: document.documentElement.clientWidth - 34, top: 76, floor: bar(), lands: (x, a, b) => { if (!edges.some(r => r.top > a && r.top <= b && x > r.left && x < r.right)) return null; const t = landing(x, a + 30); return t && t.b.top <= b ? t : null; } });
     const say = () => { if (path && play()) return; if (path && mode() === 'on' && Math.random() < 0.7) talk(pick(TOSSED), 3200); else if (!path && manner() === 'silly' && Math.random() < 0.6) talk(pick(['Nice view from here.', 'This is my block now.', 'Is this seat taken?', 'I can see your whole week.'])); };
+    if (!dizzy) feel((v && Math.hypot(v.x, v.y) > 1.7) || (!v && bar() - cy > 380) ? 'scared' : 'party');
     if (path) cx = path.at(-1).x;
     const feet = cy + 34, t = path ? path.on : landing(cx, feet); carried = false; home.classList.remove('carried'); readSpots();
-    if (t) { spots[where()] = { i: blocks().indexOf(t.el), f: Math.min(0.98, Math.max(0.02, (t.at - t.b.left) / t.b.width)) }; keep(); perch(); const sat = () => { feel('happy'); perch(); say(); }; if (path) { path.push({ x: t.at, y: t.b.top + 3 }); return fly(path, t.fit, sat); } return fall(cx - t.at, feet - t.b.top - 3, t.fit, sat); }
+    if (t) { spots[where()] = { i: blocks().indexOf(t.el), f: Math.min(0.98, Math.max(0.02, (t.at - t.b.left) / t.b.width)) }; keep(); perch(); const sat = () => { const ill = settled(); perch(); if (ill) { if (path) play(); } else say(); }; if (path) { path.push({ x: t.at, y: t.b.top + 3 }); return fly(path, t.fit, sat); } return fall(cx - t.at, feet - t.b.top - 3, t.fit, sat); }
     // Nothing in the way: he lands on the bar right there, and walks back to his place.
     delete spots[where()]; keep(); spot = null; home.classList.remove('perched', 'low'); x = cx; home.style.setProperty('--time', '0ms'); home.style.setProperty('--x', `${cx}px`); home.style.setProperty('--floor', `${Math.round(innerHeight - bar())}px`); stand(1800);
-    const back = () => { feel('happy'); if (path) { say(); setTimeout(() => { if (!carried && !falling) walk(); }, 900); } else walk(); }; if (path) fly(path, 1, back); else fall(0, Math.min(0, feet - bar()), 1, back);
+    const back = () => { const ill = settled(); if (ill && !path) return void setTimeout(() => { if (!carried && !falling) walk(); }, 1500); if (path) { if (ill) play(); else say(); setTimeout(() => { if (!carried && !falling) walk(); }, 900); } else walk(); }; if (path) fly(path, 1, back); else fall(0, Math.min(0, feet - bar()), 1, back);
   },
-  cancel() { carried = false; home.classList.remove('carried'); feel('happy'); leave(); } }));
+  cancel() { carried = false; dizzy = false; home.classList.remove('carried'); feel('happy'); leave(); } }));
 
 // Called while a screen is being built, so it waits for the new screen before looking at it.
 let queued = null, page;
@@ -175,8 +179,10 @@ watch((ops, before) => {
   const does = (m, ms, motion, text) => { wake(); feel(m, ms); move(motion); stand(ms); if (text && mode() === 'on' && manner() === 'silly') talk(text); };
   for (const { id, patch } of ops) {
     const type = getAny(id)?.type, fresh = !before.get(id);
-    if (type === 'day' && patch.rating) return does(patch.rating > 3 ? 'party' : patch.rating < 3 ? 'wait' : 'happy', 3500, patch.rating > 3 ? 'hop' : 'peer', pick(RATED[patch.rating]));
+    if (type === 'day' && patch.rating) return does(patch.rating > 3 ? 'party' : patch.rating < 2 ? 'sad' : patch.rating < 3 ? 'wait' : 'happy', 3500, patch.rating > 3 ? 'hop' : 'peer', pick(RATED[patch.rating]));
     if (type === 'step' && patch.done && !fresh) return does('party', 4000, 'hop');
+    if (patch.deleted && ['plan', 'journey', 'note'].includes(type)) return does('shock', 2200, 'peer');
+    if (type === 'journey' && patch.done && !fresh) return does('proud', 6000, 'hop');
     if (type === 'journey' && fresh) return does('party', 4000, 'hop', pick(LINES.goal));
     if (type === 'done' && patch.on) return does('party', 2500, 'hop', Math.random() < 0.5 && pick(LINES.plan));
     if ((type === 'eat' && fresh) || (type === 'meal' && patch.made)) return does('happy', 2500, 'munch', Math.random() < 0.5 && pick(LINES.eat));
@@ -228,7 +234,19 @@ setInterval(() => {
 
 // A bun from the shelf: it flies over to him, and he eats it. detail: { el: the picture, at: where it was let go, bun: which kind }
 document.addEventListener('bao-eats', ({ detail: { el, at, bun, was } }) => {
-  wake(); stand(5000); home.classList.remove('tuck', 'duck'); const eat = () => { el.remove(); feel('happy', 3000); move('munch'); talk(EATEN[bun] || pick(EATEN.any), 4200); grew(learned(was)); }; if (calm.matches) return eat();
+  wake(); stand(5000); home.classList.remove('tuck', 'duck'); const eat = () => { const ill = mood === 'sick'; el.remove(); feel('happy', 3000); move('munch'); talk(ill ? BETTER : EATEN[bun] || pick(EATEN.any), 4200); grew(learned(was)); }; if (calm.matches) return eat();
   const b = body.getBoundingClientRect(), dx = b.left + b.width / 2 - at.x, dy = b.top + b.height * 0.6 - at.y; el.classList.add('snack'); Object.assign(el.style, { left: `${at.x - 26}px`, top: `${at.y - 22}px` }); document.body.append(el);
   const up = Math.min(-60, dy / 2 - 90); el.animate([{ transform: 'none' }, { transform: `translate(${dx / 2}px, ${up}px) rotate(160deg)`, easing: 'ease-in' }, { transform: `translate(${dx}px, ${dy}px) rotate(340deg) scale(.45)` }], { duration: 720, easing: 'ease-out' }).onfinish = eat;
+});
+
+// While you type he concentrates along with you, and for a password he covers his eyes. Wherever he's drawn: in the corner, in the chat, at the door.
+const WRITES = 'textarea, [contenteditable], input:not([type]), input[type=text], input[type=search], input[type=email], input[type=password]';
+let wrote;
+function copy(box, m) { const was = box?.querySelector(':scope > .bao'); if (was && !was.classList.contains(m)) was.replaceWith(bao(m)); }
+const places = () => [document.querySelector('main.signin'), document.querySelector('main .chatbao')];
+document.addEventListener('input', e => {
+  if (!e.target.matches?.(WRITES) || settings().noreact) return; const m = e.target.type === 'password' ? 'shy' : 'focus';
+  lastSeen = Date.now(); if (!home.hidden && !carried && !falling && ['happy', 'nap', 'focus', 'shy'].includes(mood)) feel(m, 1700);
+  for (const p of places()) copy(p, m);
+  clearTimeout(wrote); wrote = setTimeout(() => { for (const p of places()) if (p?.querySelector(':scope > .focus, :scope > .shy')) copy(p, 'happy'); }, 1700);
 });
