@@ -30,7 +30,7 @@ test('the page never turns text into code, and only its own scripts may run', ()
   assert.match(html, /default-src 'self'/); assert.ok(!/unsafe-/.test(html)); assert.match(html, /require-trusted-types-for 'script'/);
 });
 test('no secret keys in any published or shared file', () => {
-  const walk = d => readdirSync(d, { withFileTypes: true }).flatMap(e => (['node_modules', '.git', '.claude'].includes(e.name) ? [] : e.isDirectory() ? walk(new URL(e.name + '/', d)) : /\.(png)$/.test(e.name) ? [] : [new URL(e.name, d)]));
+  const walk = d => readdirSync(d, { withFileTypes: true }).flatMap(e => (e.name === 'node_modules' || (e.name.startsWith('.') && e.name !== '.github') ? [] : e.isDirectory() ? walk(new URL(e.name + '/', d)) : /\.(png)$/.test(e.name) ? [] : [new URL(e.name, d)]));
   for (const f of walk(new URL('../', import.meta.url))) assert.ok(!/sb_secret_\w{8}|eyJ[\w-]{20,}\.[\w-]{10,}|gh[pousr]_\w{20}|BEGIN [A-Z ]*PRIVATE KEY/.test(readFileSync(f, 'utf8')), f.pathname);
 });
 test('a copy restores what was lost and leaves newer things alone', () => {

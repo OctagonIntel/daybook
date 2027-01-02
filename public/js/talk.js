@@ -148,7 +148,7 @@ const CHAT = [
   ['angry', /\b(angry|furious|pissed|annoyed|frustrat|irritat|mad at)/],
   ['tired', /\b(tired|exhaust|sleepy|burn(t|ed)? ?out|knackered|drained|no energy|can't sleep|insomnia)/],
   ['stuck', /\b(unmotivated|motivation|motivate|lazy|procrastinat|can't (start|focus|be bothered)|stuck|give up|giving up|pointless|failing|failed|failure)/],
-  ['ai', /\b(ai|a\.i\.|robot|chat ?gpt|claude|bot|real|human|alive|sentient)\b/],
+  ['ai', /\b(ai|a\.i\.|robot|chat ?gpt|bot|real|human|alive|sentient)\b/],
   ['who', /\b(who|what) are you\b|\byour name\b|\babout you(rself)?\b|\bhow old\b/],
   ['joke', /\b(joke|funny|make me laugh|entertain)\b/],
   ['love', /\b(love|like|adore) (you|bao|u)\b|\bcute\b|\bgood (bao|boy|bun|dumpling)\b|\bbest friend\b/],
