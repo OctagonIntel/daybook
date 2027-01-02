@@ -12,6 +12,8 @@ import { long } from './plan-dates.js';
 import { reschedule } from './modules/plans.js';
 import { weekView, weekDays, weekTitle } from './week.js';
 import { lift, dragging, dayAt, arrange } from './drag.js';
+import { topicOf, topicOfGoal, topicOfDay, byTopic, dayPicker, toTopics } from './topics.js';
+import { blendDay } from './tints.js';
 import { refreshGoogle } from './google.js';
 import { dueOn, finishOn } from './modules/journeys.js';
 import { updatePal } from './pal.js';
@@ -34,7 +36,19 @@ import './pull.js';
 
 const has = id => enabled().some(m => m.id === id);
 const heat = date => (has('rating') ? ratingOf(date) : 0);
-const describe = date => fmt(date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + (heat(date) ? `, ${levelName(heat(date))}` : '');
+// Days can show what they were about instead of how they went.
+const themed = () => byTopic() && (has('plans') || has('goals'));
+const about = date => { const day = topicOfDay(date); return day ? [{ ...day, n: 1 }] : blendDay([...(has('plans') ? eventsOn(date).map(p => ({ topic: topicOf(p), tint: p.tint })) : []), ...(has('goals') ? [...dueOn(date).map(s => get(s.goal)), ...finishOn(date)].map(g => ({ topic: topicOfGoal(g) })) : [])]); };
+const shown = date => (themed() ? 0 : heat(date)), slices = list => list.length > 0 && h('span', { class: 'slices', 'aria-hidden': 'true' }, list.slice(0, 4).map(t => h('i', { class: `tint-${t.tint || 'none'}` })));
+const describe = (date, list) => fmt(date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + (list ? list.filter(t => t.name).map(t => `, ${t.name}`).join('') : heat(date) ? `, ${levelName(heat(date))}` : '');
+// What the colours mean, for the days on screen.
+function legend(year) {
+  const on = themed(), both = has('rating') && (has('plans') || has('goals')), a = year ? ui.month.slice(0, 4) + '-01-01' : ui.month, seen = new Map();
+  if (on) for (const d of range(a, year ? a.slice(0, 4) + '-12-31' : monthEnd(a))) for (const t of about(d)) if (t.name) seen.set(t.name, t);
+  return [both && h('div', { class: 'switch small', role: 'group', 'aria-label': 'What colours the days' }, [['', 'Rating'], ['topic', 'Topic']].map(([v, l]) => h('button', { k: 'daycolour' + v, 'aria-pressed': String(on === !!v), onclick: () => set('settings', { type: 'settings', daycolour: v }) }, l))),
+    on ? [...[...seen.values()].map(t => h('span', { class: 'topicname' }, h('i', { class: `tint-${t.tint || 'none'}` }), t.name)), !seen.size && h('span', {}, 'Nothing with a topic yet'), h('button', { class: 'quiet', k: 'totopics', onclick: toTopics }, 'Change topics')]
+      : has('rating') && h('span', { 'aria-hidden': 'true' }, levelName(1), h('span', { class: 'scalebar' }, [1, 2, 3, 4, 5].map(n => h('i', { class: `heat${n}` }))), levelName(5))];
+}
 
 function pick(date) { ui.date = date; ui.month = monthStart(date); ui.edit = null; ui.mealDate = null; requestRender(); }
 // On a phone the day's list sits under the calendar: bring what's on that day into view.
@@ -64,13 +78,13 @@ function ribbons(days) {
 function monthGrid(month) {
   const days = grid(month), long3 = has('plans') ? ribbons(days) : { list: [], lanes: [], more: {} };
   return h('div', { class: 'month' + (long3.list.length ? ' ribboned' : ''), onkeydown: arrows }, days.map((d, i) => {
-      const marks = enabled().flatMap(m => m.marks?.(d) || []), strip = enabled().map(m => m.strip?.(d)).find(Boolean);
+      const marks = enabled().flatMap(m => m.marks?.(d) || []), strip = enabled().map(m => m.strip?.(d)).find(Boolean), list = themed() && about(d);
       return h('button', {
-        class: `cell heat${heat(d)}` + (d.slice(0, 7) !== month.slice(0, 7) ? ' out' : '') + (d === today() ? ' now' : '') + (strip ? ` strip ${strip.kind}` : ''),
+        class: `cell heat${shown(d)}${list && list.length ? ' themed' : ''}` + (d.slice(0, 7) !== month.slice(0, 7) ? ' out' : '') + (d === today() ? ' now' : '') + (strip ? ` strip ${strip.kind}` : ''),
         vars: { r: Math.floor(i / 7) + 1, c: (i % 7) + 1, lanes: long3.lanes[Math.floor(i / 7)] || 0 }, k: 'c' + d, tabindex: d === ui.date || (ui.date.slice(0, 7) !== month.slice(0, 7) && d === month) ? 0 : -1,
-        'aria-pressed': String(d === ui.date), 'aria-label': describe(d) + (marks.length ? `, ${marks.length} ${marks.length === 1 ? 'entry' : 'entries'}` : '') + long3.list.filter(r => i >= r.w * 7 + r.from && i <= r.w * 7 + r.to).map(r => `, ${r.p.title}`).join('') + (strip ? `, ${strip.say}` : ''), onclick: () => { pick(d); peek(d); },
+        'aria-pressed': String(d === ui.date), 'aria-label': describe(d, list) + (marks.length ? `, ${marks.length} ${marks.length === 1 ? 'entry' : 'entries'}` : '') + long3.list.filter(r => i >= r.w * 7 + r.from && i <= r.w * 7 + r.to).map(r => `, ${r.p.title}`).join('') + (strip ? `, ${strip.say}` : ''), onclick: () => { pick(d); peek(d); },
       },
-        h('span', { class: 'num' }, String(Number(d.slice(8))), long3.more[d] && h('small', {}, `+${long3.more[d]}`)),
+        list && slices(list), h('span', { class: 'num' }, String(Number(d.slice(8))), long3.more[d] && h('small', {}, `+${long3.more[d]}`)),
         settings().titles && h('span', { class: 'titles' }, marks.slice(0, 3).map(m => h('span', { class: m.kind + (m.done ? ' did' : '') + (m.tint ? ` tint-${m.tint}` : ''), 'data-ev': m.ev, 'data-at': d }, m.text)), marks.length > 3 && h('span', { class: 'extra' }, `+${marks.length - 3} more`)),
         !settings().nostickers && stickerOn(d) && sticker(stickerOn(d)),
         !settings().nodots && h('span', { class: 'dots' + (settings().titles ? ' alsotitles' : '') }, [...new Set(marks.map(m => (m.big ? 'finish' : m.kind)).filter(k => ['plan', 'goal', 'finish'].includes(k)))].map(k => h('i', { class: k }))));
@@ -84,9 +98,9 @@ function yearView() {
     can('year.play') && h('button', { class: 'playyear', onclick: () => act('year.play', year) }, can('bao.on') && bao('party'), h('span', {}, h('strong', {}, year < today().slice(0, 4) ? `Look back at ${year}` : `${year} so far`), h('span', { class: 'meta' }, 'Your year as a little story'))),
     h('div', { class: 'year' }, Array.from({ length: 12 }, (_, i) => addMonths(year + '-01-01', i)).map(m => h('section', {},
       h('button', { class: 'quiet monthname', onclick: () => { ui.month = m; ui.mode = 'month'; requestRender(); } }, fmt(m, { month: 'long' })),
-      h('div', { class: 'mini' }, grid(m).map(d => d.slice(0, 7) !== m.slice(0, 7) ? h('span') : h('button', {
-        class: `heat${heat(d)}` + (d === today() ? ' now' : ''), tabindex: -1, 'aria-pressed': String(d === ui.date), 'aria-label': describe(d), title: describe(d), onclick: () => pick(d),
-      })))))),
+      h('div', { class: 'mini' }, grid(m).map(d => { if (d.slice(0, 7) !== m.slice(0, 7)) return h('span'); const list = themed() && about(d); return h('button', {
+        class: `heat${shown(d)}` + (d === today() ? ' now' : ''), tabindex: -1, 'aria-pressed': String(d === ui.date), 'aria-label': describe(d, list), title: describe(d, list), onclick: () => pick(d),
+      }, list && slices(list)); }))))),
   ];
 }
 // Appointments and goal dates, kept out of the grid and listed here instead.
@@ -189,10 +203,10 @@ function calendarPage() {
           h('button', { class: 'quiet', 'aria-label': `Next ${what}`, onclick: () => move(1) }, '›')),
         h('div', { class: 'switch', role: 'group', 'aria-label': 'Calendar view' }, modes.map(([m, l]) => h('button', { 'aria-pressed': String(ui.mode === m), onclick: () => { ui.mode = m; if (m === 'week') ui.threefrom = ''; else ui.month = monthStart(ui.date); try { localStorage.setItem('daybook-view', m === 'week' ? 'week' : 'month'); } catch { /* blocked */ } requestRender(); } }, l)))),
       year ? yearView() : week ? weekView(pick) : monthView(),
-      h('div', { class: 'legend' }, !week && has('rating') && h('span', { 'aria-hidden': 'true' }, levelName(1), h('span', { class: 'scalebar' }, [1, 2, 3, 4, 5].map(n => h('i', { class: `heat${n}` }))), levelName(5)),
+      h('div', { class: 'legend' }, !week && legend(year),
         (week ? !days.includes(today()) : ui.date !== today() || ui.month !== monthStart(today())) && h('button', { class: 'gotoday', onclick: () => { ui.threefrom = ''; pick(today()); } }, 'Today'))),
     h('aside', { class: 'day', 'aria-label': 'Selected day' },
-      h('header', { class: 'dayhead' }, h('div', {}, h('p', { class: 'meta' }, ui.date === today() ? 'Today' : fmt(ui.date, { year: 'numeric' })), h('h2', {}, fmt(ui.date, { weekday: 'long', day: 'numeric', month: 'long' }))), has('plans') && h('button', { class: 'primary', k: 'newevent', onclick: () => openPlan(null, ui.date) }, '+ Event')),
+      h('header', { class: 'dayhead' }, h('div', {}, h('p', { class: 'meta' }, ui.date === today() ? 'Today' : fmt(ui.date, { year: 'numeric' })), h('h2', {}, fmt(ui.date, { weekday: 'long', day: 'numeric', month: 'long' }))), has('plans') && h('button', { class: 'primary', k: 'newevent', onclick: () => openPlan(null, ui.date) }, '+ Event')), themed() && !week && dayPicker(ui.date),
       enabled().filter(m => m.day).sort((a, b) => !!b.open - !!a.open || (ui.date > today() || week || (has('plans') && eventsOn(ui.date).length) ? (b.id === 'plans') - (a.id === 'plans') : 0)).map(section)),
     !year && !week && h('div', { class: 'beneath' }, counting(), can('memory.card') && act('memory.card'), comingUp()));
 }

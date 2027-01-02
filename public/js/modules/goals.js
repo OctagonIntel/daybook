@@ -1,6 +1,7 @@
 // Goals: long-term ones live in journeys.js. Here are the smaller weekly and monthly targets, counted by hand or by any signal another module offers.
 import { register, all, get, set, newId, remove, settle, h, ui, today, fmt, range, weekStart, addDays, monthStart, monthEnd, signals, can, act, toast, requestRender } from '../core.js';
 import { timeline, standing } from './goal-timeline.js';
+import { topicOfGoal } from '../topics.js';
 import { journeyPage, journeys, status, steps, dueOn, finishOn, dayList, away, tickStep } from './journeys.js';
 
 const PERIODS = { day: 'each day', week: 'each week', month: 'each month', year: 'each year', once: 'in total' };
@@ -104,7 +105,7 @@ register({
       ],
     };
   },
-  marks: date => [...finishOn(date).map(g => ({ kind: 'goal', text: g.title, done: !!g.done, big: true })), ...dueOn(date).map(s => ({ kind: 'goal', text: s.title, done: !!s.done })), ...goals().filter(g => g.signal === 'goals.check' && checks(date, g)).map(g => ({ kind: 'target', text: g.title, done: true }))],
+  marks: date => [...finishOn(date).map(g => ({ kind: 'goal', tint: topicOfGoal(g)?.tint, text: g.title, done: !!g.done, big: true })), ...dueOn(date).map(s => ({ kind: 'goal', tint: topicOfGoal(get(s.goal))?.tint, text: s.title, done: !!s.done })), ...goals().filter(g => g.signal === 'goals.check' && checks(date, g)).map(g => ({ kind: 'target', text: g.title, done: true }))],
   brief(date) {
     const due = dueOn(date).length + finishOn(date).length, n = goals().length;
     return due ? `${due} due` : n ? `${n} ${n === 1 ? 'target' : 'targets'}` : null;

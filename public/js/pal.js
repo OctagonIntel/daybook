@@ -3,6 +3,7 @@
 import { h, act, requestRender, all, getAny, settings, today, fmt, link, waiting, watch, can, ui } from './core.js';
 import { bao, baoName, special, manner } from './modules/bao.js';
 import { lift } from './drag.js';
+import { thrown, flight, TICKLED, TOSSED, EATEN } from './toss.js';
 import { plansOn, isDone } from './modules/plans.js';
 import { canTick } from './plan-dates.js';
 import { journeys, status, away } from './modules/journeys.js';
@@ -35,7 +36,11 @@ function talk(text, ms = 4800) {
   bubble.textContent = text; bubble.title = can('chat.view') ? 'Tap to talk' : ''; bubble.hidden = false; stand(ms);
   clearTimeout(talkTimer); talkTimer = setTimeout(() => { bubble.hidden = true; }, ms);
 }
+// A few quick taps in a row tickle him.
+let pokes = [];
+function tickled() { const t = Date.now(); pokes = [...pokes.filter(x => t - x < 1300), t]; if (pokes.length < 3) return false; wake(); feel('party', 2600); move('giggle'); if (pokes.length === 3 || pokes.length % 4 === 0) talk(pick(TICKLED), 3000); return true; }
 function tapped() {
+  if (tickled()) return;
   wake(); move('boing');
   const tips = useful(), n = taps++;
   talk(tips.length && n % 2 === 0 ? tips[(n / 2) % tips.length] : chatter());
@@ -52,7 +57,7 @@ function draw() {
 function feel(m, ms) { mood = m; draw(); clearTimeout(moodTimer); if (ms) moodTimer = setTimeout(() => { mood = 'happy'; draw(); }, ms); }
 // Stands up in full for a while, then goes back to peeking over the edge.
 function stand(ms = 3000) { home.classList.add('up'); clearTimeout(downTimer); downTimer = setTimeout(() => { if (!job) home.classList.remove('up'); }, ms); }
-function move(name) { if (calm.matches) return; body.classList.remove('boing', 'hop', 'peer', 'wave', 'munch'); void body.offsetWidth; body.classList.add(name); }
+function move(name) { if (calm.matches) return; body.classList.remove('boing', 'hop', 'peer', 'wave', 'munch', 'giggle'); void body.offsetWidth; body.classList.add(name); }
 function wake() { lastSeen = Date.now(); if (mood === 'nap') feel('happy'); }
 function walk() {
   if (perch()) return;
@@ -103,21 +108,31 @@ function landing(cx, feet) {
 }
 // Falls dx, dy pixels into the place where he already stands, with one small bounce. Worked out frame by frame, so it speeds up like a real fall.
 function fall(dx, dy, fit, done) {
-  const end = () => { falling = null; done(); }; if (calm.matches || Math.abs(dy) + Math.abs(dx) < 3) return end();
+  const end = () => { falling = null; home.classList.remove('falling'); done(); }; if (calm.matches || Math.abs(dy) + Math.abs(dx) < 3) return end();
   const G = 0.0032, hop = dy > 0 ? dy + 8 : 0, up = hop ? Math.sqrt(2 * G * hop) : 0, drop = hop ? (up + Math.sqrt(2 * G * 8)) / G : Math.sqrt((2 * -dy) / G), back = Math.min(0.32, (hop ? 0.3 : G * drop) * 0.24), rise = (2 * back) / G, all = drop + rise, n = Math.ceil(all / 16);
   const at = t => (t >= drop ? -(back * (t - drop) - (G * (t - drop) ** 2) / 2) : dy - up * t + (G * t * t) / 2);
   const frames = Array.from({ length: n + 1 }, (_, i) => { const t = (all * i) / n, left = Math.max(0, 1 - t / drop), size = (1 + (fit - 1) * (1 - left)) / fit; return { transform: `translate(${((dx * left) / fit).toFixed(1)}px, ${(Math.min(at(t), hop ? dy : 0) / fit).toFixed(1)}px) scale(${size.toFixed(3)}) rotate(${(Math.sin(left * 6) * 7 * left).toFixed(1)}deg)` }; });
-  const run = (falling = body.animate(frames, { duration: all })), thud = setTimeout(() => { if (falling === run) move('boing'); }, drop); run.onfinish = end; run.oncancel = () => clearTimeout(thud);
+  home.classList.add('falling'); const run = (falling = body.animate(frames, { duration: all })), thud = setTimeout(() => { if (falling === run) move('boing'); }, drop); run.onfinish = end; run.oncancel = () => clearTimeout(thud);
 }
+// Thrown: he flies, bounces off the sides, and comes down on whatever he meets first. path: where his feet are, every 16 ms.
+function fly(path, fit, done) {
+  const last = path.at(-1), turn = Math.sign(last.x - path[0].x || 1) * 360 * Math.max(1, Math.round(path.length / 70)), end = () => { falling = null; home.classList.remove('falling'); move('boing'); done(); };
+  home.classList.add('falling');
+  const run = (falling = body.animate(path.map((p, i) => { const k = i / (path.length - 1); return { transform: `translate(${((p.x - last.x) / fit).toFixed(1)}px, ${((p.y - last.y) / fit).toFixed(1)}px) scale(${((1 + (fit - 1) * k) / fit).toFixed(3)}) rotate(${(turn * k).toFixed(0)}deg)` }; }), { duration: path.length * 16 })); run.onfinish = end;
+}
+let trail = [];
 body.addEventListener('pointerdown', e => lift(e, { el: body, ghost: false, hold: 0,
-  start() { falling?.cancel(); falling = null; carried = true; wake(); hush(); home.classList.add('carried'); home.classList.remove('perched', 'tuck', 'duck', 'walking'); home.style.setProperty('--cx', `${e.clientX}px`); home.style.setProperty('--cy', `${e.clientY}px`); feel('party'); },
-  move(cx, cy) { home.style.setProperty('--cx', `${cx}px`); home.style.setProperty('--cy', `${cy}px`); },
+  start() { falling?.cancel(); falling = null; home.classList.remove('falling'); trail = []; carried = true; wake(); hush(); home.classList.add('carried'); home.classList.remove('perched', 'tuck', 'duck', 'walking'); home.style.setProperty('--cx', `${e.clientX}px`); home.style.setProperty('--cy', `${e.clientY}px`); feel('party'); },
+  move(cx, cy) { trail.push({ x: cx, y: cy, t: performance.now() }); if (trail.length > 12) trail.shift(); home.style.setProperty('--cx', `${cx}px`); home.style.setProperty('--cy', `${cy}px`); },
   drop(cx, cy) {
-    const feet = cy + 34, t = landing(cx, feet); carried = false; home.classList.remove('carried'); readSpots();
-    if (t) { spots[where()] = { i: blocks().indexOf(t.el), f: Math.min(0.98, Math.max(0.02, (t.at - t.b.left) / t.b.width)) }; keep(); perch(); return fall(cx - t.at, feet - t.b.top - 3, t.fit, () => { feel('happy'); perch(); if (manner() === 'silly' && Math.random() < 0.6) talk(pick(['Nice view from here.', 'This is my block now.', 'Is this seat taken?', 'I can see your whole week.'])); }); }
+    const v = calm.matches ? null : thrown(trail, performance.now()), edges = v && blocks().map(b => b.getBoundingClientRect()), path = v && flight({ x: cx, y: cy + 34 }, v, { left: 34, right: document.documentElement.clientWidth - 34, top: 76, floor: bar(), lands: (x, a, b) => { if (!edges.some(r => r.top > a && r.top <= b && x > r.left && x < r.right)) return null; const t = landing(x, a + 30); return t && t.b.top <= b ? t : null; } });
+    const say = () => { if (path && mode() === 'on' && Math.random() < 0.7) talk(pick(TOSSED), 3200); else if (!path && manner() === 'silly' && Math.random() < 0.6) talk(pick(['Nice view from here.', 'This is my block now.', 'Is this seat taken?', 'I can see your whole week.'])); };
+    if (path) cx = path.at(-1).x;
+    const feet = cy + 34, t = path ? path.on : landing(cx, feet); carried = false; home.classList.remove('carried'); readSpots();
+    if (t) { spots[where()] = { i: blocks().indexOf(t.el), f: Math.min(0.98, Math.max(0.02, (t.at - t.b.left) / t.b.width)) }; keep(); perch(); const sat = () => { feel('happy'); perch(); say(); }; if (path) { path.push({ x: t.at, y: t.b.top + 3 }); return fly(path, t.fit, sat); } return fall(cx - t.at, feet - t.b.top - 3, t.fit, sat); }
     // Nothing in the way: he lands on the bar right there, and walks back to his place.
     delete spots[where()]; keep(); spot = null; home.classList.remove('perched', 'low'); x = cx; home.style.setProperty('--time', '0ms'); home.style.setProperty('--x', `${cx}px`); home.style.setProperty('--floor', `${Math.round(innerHeight - bar())}px`); stand(1800);
-    fall(0, Math.min(0, feet - bar()), 1, () => { feel('happy'); walk(); });
+    const back = () => { feel('happy'); if (path) { say(); setTimeout(() => { if (!carried && !falling) walk(); }, 900); } else walk(); }; if (path) fly(path, 1, back); else fall(0, Math.min(0, feet - bar()), 1, back);
   },
   cancel() { carried = false; home.classList.remove('carried'); feel('happy'); leave(); } }));
 
@@ -203,3 +218,10 @@ setInterval(() => {
   if (idle > (late ? 30000 : 90000)) return mood === 'nap' || feel('nap');
   if (lively() && !waiting() && Math.random() < 0.45) { move(pick(['peer', 'hop', 'wave'])); stand(2200); }
 }, 15000);
+
+// A bun from the shelf: it flies over to him, and he eats it. detail: { el: the picture, at: where it was let go, bun: which kind }
+document.addEventListener('bao-eats', ({ detail: { el, at, bun } }) => {
+  wake(); stand(5000); home.classList.remove('tuck', 'duck'); const eat = () => { el.remove(); feel('happy', 3000); move('munch'); talk(EATEN[bun] || pick(EATEN.any), 4200); }; if (calm.matches) return eat();
+  const b = body.getBoundingClientRect(), dx = b.left + b.width / 2 - at.x, dy = b.top + b.height * 0.6 - at.y; el.classList.add('snack'); Object.assign(el.style, { left: `${at.x - 26}px`, top: `${at.y - 22}px` }); document.body.append(el);
+  const up = Math.min(-60, dy / 2 - 90); el.animate([{ transform: 'none' }, { transform: `translate(${dx / 2}px, ${up}px) rotate(160deg)`, easing: 'ease-in' }, { transform: `translate(${dx}px, ${dy}px) rotate(340deg) scale(.45)` }], { duration: 720, easing: 'ease-out' }).onfinish = eat;
+});

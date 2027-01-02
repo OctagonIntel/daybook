@@ -3,6 +3,7 @@
 import { all, get, set, put, newId, remove, settle, h, ui, today, addDays, addMonths, monthStart, monthEnd, weekStart, daysBetween, fmt, can, act, toast, requestRender } from '../core.js';
 import { bao, baoName, baoSays, earned, rewardSince } from './bao.js';
 import { length } from './study-clock.js';
+import { topicOfGoal, topicPicker } from '../topics.js';
 
 export const AREAS = { travel: 'Travel', move: 'Moving', education: 'Education', career: 'Career', money: 'Money', health: 'Health', creative: 'Creative', other: 'Something else' };
 // Starting points. Each step is [stage, step].
@@ -149,7 +150,7 @@ function card(g, i) {
   if (ui.edit === g.id) return h('article', { class: 'journey', id: g.id }, form(g));
   const s = status(g), open = ui.open[g.id] ?? false, left = s.steps.filter(x => !x.done), flip = () => { ui.open[g.id] = !open; ui.time = null; requestRender(); };
   return h('article', { class: 'journey' + (g.due || open ? '' : ' later'), id: g.id },
-    h('header', {}, h('button', { class: 'goalname', k: 'open' + g.id, 'aria-expanded': String(open), onclick: flip }, h('span', { class: 'meta' }, AREAS[g.area] || AREAS.other), h('strong', {}, g.title)),
+    h('header', {}, h('button', { class: 'goalname', k: 'open' + g.id, 'aria-expanded': String(open), onclick: flip }, h('span', { class: 'meta' }, topicOfGoal(g) && h('i', { class: `topicdot tint-${topicOfGoal(g).tint}`, 'aria-hidden': 'true' }), AREAS[g.area] || AREAS.other), h('strong', {}, g.title)),
       h('div', { class: 'when' }, g.due && h('strong', {}, g.done ? 'Done' : g.loose && daysBetween(today(), g.due) > 60 ? say(g.due, true) : away(g.due)), h('span', { class: 'pill ' + s.state }, s.word))),
     g.why && open && h('p', { class: 'why' }, g.why), can('study.for') && act('study.for', g.id) > 0 && h('p', { class: 'meta' }, `${length(act('study.for', g.id))} studied`),
     (g.due || open) && s.steps.length > 0 && path(g, s, i === 0),
@@ -167,10 +168,11 @@ function form(g) {
   const area = h('select', { k: k + 'a', value: g.area || 'other' }, Object.entries(AREAS).map(([v, l]) => h('option', { value: v }, l)));
   const why = h('input', { k: k + 'w', maxlength: 300, placeholder: 'Optional', value: g.why || '' });
   const cost = h('input', { type: 'checkbox', k: k + 'n' }), bell = h('input', { type: 'checkbox', k: k + 'q' }); const early = h('select', { k: k + 'e', 'aria-label': 'When to remind me of a step', value: g.ahead || '' }, [['', 'When I chose in Settings'], ['0', 'On the day'], ['1', 'The day before'], ['3', '3 days before'], ['7', 'A week before'], ['14', '2 weeks before']].map(([v, l]) => h('option', { value: v }, l))); cost.checked = g.cost ?? g.amount > 0; bell.checked = !g.quiet;
+  const usual = topicOfGoal({ area: g.area }), topic = topicPicker(k + 'p', g.topic || '', usual && `${usual.name}, like its kind`, () => {});
   const close = () => { ui.edit = null; forget(k); requestRender(); };
-  return h('form', { class: 'goalform', onsubmit: e => { e.preventDefault(); if (!title.value.trim()) return; const w = picked(k); settle(title, area, why); set(g.id, { title: title.value.trim(), area: area.value, due: w.date, loose: w.loose, why: why.value.trim(), cost: cost.checked, quiet: !bell.checked, ahead: early.value }); settle(early); close(); } },
+  return h('form', { class: 'goalform', onsubmit: e => { e.preventDefault(); if (!title.value.trim()) return; const w = picked(k); settle(title, area, why); set(g.id, { title: title.value.trim(), area: area.value, due: w.date, loose: w.loose, why: why.value.trim(), cost: cost.checked, quiet: !bell.checked, ahead: early.value, topic: topic.value }); settle(early, topic); close(); } },
     h('label', { class: 'full' }, 'Name', title), h('div', { class: 'full' }, h('span', { class: 'label' }, 'Finish by'), whenPicker(k, { date: g.due, loose: g.loose }, GOAL_QUICK())),
-    h('label', { class: 'full' }, 'Why it matters to you', why), h('label', { class: 'full' }, 'Kind', area), h('label', { class: 'full tick' }, cost, 'This one needs some money'), h('label', { class: 'full tick' }, bell, 'Remind me about its steps'), h('label', { class: 'full' }, 'When', early),
+    h('label', { class: 'full' }, 'Why it matters to you', why), h('label', { class: 'full' }, 'Kind', area), h('label', { class: 'full' }, 'Topic, for its colour', topic), h('label', { class: 'full tick' }, cost, 'This one needs some money'), h('label', { class: 'full tick' }, bell, 'Remind me about its steps'), h('label', { class: 'full' }, 'When', early),
     h('div', { class: 'row full' }, h('button', { class: 'primary' }, 'Save'), h('button', { type: 'button', onclick: close }, 'Cancel'), h('button', { type: 'button', class: 'danger', onclick: () => { ui.edit = null; forget(k); remove([g.id, ...stepsOf(g).map(s => s.id)], 'Goal deleted'); } }, 'Delete goal')));
 }
 

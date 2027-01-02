@@ -3,6 +3,7 @@ import { h, ui, settings, set, allModules, enabled, isOn, moduleName, counting, 
 import { THEMES, theme, safeOwn, paper, isDark } from './looks.js';
 import { heatOf } from './blend.js';
 import { arrange } from './drag.js';
+import { topicsCard } from './topics.js';
 import { googlePage } from './google.js';
 import { reminderSettings } from './reminders.js';
 import { user } from './cloud.js';
@@ -68,6 +69,7 @@ function pages() {
     calendar: ['Calendar', 'What each day shows, and what it asks you', () => [
       card('The month', toggle('Start weeks on Sunday', !!s.sunday, v => save({ sunday: v })), toggle('Show names of plans on each day', !!s.titles, v => save({ titles: v }), 'Off keeps the calendar calm: plans are listed underneath instead.'), toggle('Dots for busy days', !s.nodots, v => save({ nodots: !v })), toggle('Drawings on days', !s.nostickers, v => save({ nostickers: !v })), choice('Coming up shows', 'ahead', [['7', '7 days'], ['14', '14 days'], ['30', '30 days']], '14')),
       card('Each day', toggle('Ask about sleep', !s.nosleep, v => save({ nosleep: !v }), 'A small button under the day’s rating.'), toggle('Ask about medicine and symptoms', !s.nocare, v => save({ nocare: !v }), 'Another small button, right beside it.'))]],
+    ...(off.plans && off.goals ? {} : { topics: ['Topics and colours', 'What things are about, and the colour that goes with it', () => card('', topicsCard())] }),
     ...(off.plans ? {} : { google: ['Google Calendar', 'See it here, next to your own plans', googlePage] }),
     remind: ['Reminders', 'A quiet knock, only for what you pick', () => card('', reminderSettings())],
     targets: ['Targets', 'Something to aim for, if you like aiming', () => card('', h('label', { class: 'setting' }, h('div', {}, h('span', {}, 'Study a week, in hours')), h('input', { k: 'setstudy', type: 'number', min: 0, max: 80, step: 0.5, placeholder: 'None', value: s.studyAim ? s.studyAim / 60 : '', onchange: e => save({ studyAim: Math.round((Number(e.target.value) || 0) * 60) }) })),

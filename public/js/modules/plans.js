@@ -8,12 +8,13 @@ import { outsideOn } from '../google.js';
 import { usualName } from '../remind-plan.js';
 import { icon } from '../event-sheet.js';
 import { lift, dayAt } from '../drag.js';
+import { painted, topicOf, topicOfGoal, topicPicker } from '../topics.js';
 
 // Something that takes up several days has one tick, on the day it began.
 const doneId = (p, date) => `done:${p.id}:${p.from || date}`;
 export const isDone = (p, date) => !!get(doneId(p, date))?.on;
 // Plans others share with you, or you with them. Your own tick, bell, goal and colour stay yours, in a small record beside it.
-const ownOf = p => ({ quiet: !!p?.quiet, goal: p?.goal || '', tint: p?.tint || '', count: !!p?.count, bells: p?.bells || [], notes: p?.notes || [] });
+const ownOf = p => ({ quiet: !!p?.quiet, goal: p?.goal || '', tint: p?.tint || '', topic: p?.topic || '', count: !!p?.count, bells: p?.bells || [], notes: p?.notes || [] });
 const withShared = () => enabled().some(m => m.id === 'shared');
 const shared = () => (withShared() ? s.sharedPlans().map(p => { const own = get('own:' + p.id); return own ? { ...p, ...ownOf(own) } : p; }) : []);
 export const planBy = id => get(id) || shared().find(p => p.id === id);
@@ -21,7 +22,7 @@ const order = (a, b) => long(b) - long(a) || (a.time || '').localeCompare(b.time
 const lasting = () => [...all('plan').filter(p => p.repeat || long(p)), ...shared()];
 // What begins on a day, and what is going on that day: a trip is in both on its first day and only in the second after that.
 export const plansOn = date => [...on('plan', date).filter(p => !p.repeat && !long(p)), ...lasting().filter(p => begins(p, date))].sort(order);
-export const eventsOn = date => [...on('plan', date).filter(p => !p.repeat && !long(p)), ...lasting().map(p => { const from = began(p, date); return from && { ...p, from }; }).filter(Boolean), ...outsideOn(date)].sort(order);
+export const eventsOn = date => [...on('plan', date).filter(p => !p.repeat && !long(p)), ...lasting().map(p => { const from = began(p, date); return from && { ...p, from }; }).filter(Boolean), ...outsideOn(date)].map(painted).sort(order);
 // The events a note belongs to.
 export const withNote = id => [...all('plan'), ...shared()].filter(p => p.notes?.includes(id));
 const notesOf = p => (can('notes.open') ? (p.notes || []).map(get).filter(n => n?.type === 'note') : []);
@@ -96,7 +97,7 @@ export function openPlan(plan, at, more = {}) {
   const t = plan?.shared, series = !!plan?.repeat, mine = !t || t.mine, people = withShared() && s.mine() ? s.people().filter(p => p.state === 'on') : [];
   eventSheet({
     start: plan || { date: at, days: 1, ...more }, title: plan ? plan.title : more.title, own: plan ? ownOf(plan) : { ...ownOf(), ...more.own }, who: t?.people, at, ask: more.ask, fresh: !plan, series, parts: series && mine, later: series && at > plan.date,
-    goals: act('goals.list') || [], people, usual: w => usualName(w, settings().remind),
+    goals: act('goals.list') || [], people, topic: (own, done) => { const g = topicOfGoal(own.goal && get(own.goal)); return { tint: topicOf(own)?.tint || '', pick: topicPicker('evtopic', own.topic, g && `${g.name}, like its goal`, done) }; }, usual: w => usualName(w, settings().remind),
     notes: can('notes.open') && { all: () => (act('notes.list') || []).map(n => ({ id: n.id, name: noteName(n) })), open: id => act('notes.open', id) }, fixed: !mine, note: t && !t.mine && `From ${t.owner}. Changes show on everyone’s calendar. Your tick, reminder and colour are your own.`, google: v => google(v.title, v.when),
     lastWord: t && { label: t.mine ? 'Delete it for everyone' : 'Take it off my calendar', about: t.mine ? 'It disappears from everyone’s calendar. This can’t be undone.' : 'The others keep it.' },
     async save(v, scope) {
